@@ -1,0 +1,748 @@
+# DynamicUI — Examples & Cookbook
+
+A **data-driven admin UI toolkit**. Your backend describes each screen — an index
+table, a create/edit form, a detail page — as plain PHP objects that serialize to
+JSON; a generic frontend renders them. You never hand-roll panel screens or
+bespoke JSON: you declare **columns**, **inputs**, and **fields**, and the same
+contract drives every resource.
+
+This document is a **copy-paste cookbook**. For each of the three "states" it
+shows the full **Model + Controller + Repository** triad (plus Request, Resource,
+Routes). For the exhaustive API and the frontend JSON contract see:
+
+- [`README.md`](README.md) — full builder API reference.
+- [`NUXT_INTEGRATION.md`](NUXT_INTEGRATION.md) — the emitted JSON contract the frontend consumes.
+
+---
+
+## Table of contents
+
+1. [Mental model](#1-mental-model)
+2. [The three states at a glance](#2-the-three-states-at-a-glance)
+3. [State 1 — Index / list table](#3-state-1--index--list-table)
+4. [State 2 — Create / edit form](#4-state-2--create--edit-form)
+5. [State 2b — Tabbed form (several forms on one screen)](#5-state-2b--tabbed-form)
+6. [State 3 — Detail / show page](#6-state-3--detail--show-page)
+7. [The complete triad, end to end](#7-the-complete-triad-end-to-end)
+8. [Reference tables](#8-reference-tables)
+9. [Using DynamicUI as a package in another project](#9-using-dynamicui-as-a-package-in-another-project)
+
+---
+
+## 1. Mental model
+
+Every resource follows the **same three-file shape**:
+
+| File | Responsibility |
+|------|----------------|
+| **Model** (`extends SearchableModel`) | declares the **index table** via `table()`, and the index row Resource via `indexResource()`. Holds casts, scopes, translatable accessors. |
+| **Repository** (`extends BaseRepository`) | builds the **form** (`getDynamicForm`) and the **show page** (`getDynamicShow`); owns `index/store/update/delete` and input normalisation. |
+| **Controller** | thin HTTP glue — validates, calls the repository, wraps the result in `jsonResponse([...])`. |
+
+Plus a **FormRequest** (validation) and an **index Resource** (the row shape used
+by both the list and the export).
+
+Everything is **declarative and fluent**. A builder object is created with a
+static factory (`::make`, `::text`, …) and configured by chaining `->`. Calling
+`toArray()` (automatic during JSON serialization) produces the frontend contract.
+
+```
+Model::table() ─────────────► DynamicTable  ──┐
+Repo::getDynamicForm() ──────► DynamicForm   ──┼──► toArray() ──► JSON ──► frontend renders it
+Repo::getDynamicShow() ──────► DynamicShow   ──┘
+```
+
+---
+
+## 2. The three states at a glance
+
+| State | Screen | Built by | Returns |
+|-------|--------|----------|---------|
+| **Index** | list / table | `Model::table()` (+ `Model::prepareDBQuery`) | `DynamicTable` + a paginated Resource collection |
+| **Form** | create / edit | `Repository::getDynamicForm(?$model)` | `DynamicForm` (or `TabbedForm`) |
+| **Show** | detail | `Repository::getDynamicShow($id)` | `DynamicShow` |
+
+The **controller endpoints** are always the same set:
+
+```php
+GET    members            → index          // paginated rows (Resource collection)
+GET    members/table-data → indexTableData  // the DynamicTable (columns/filters)
+GET    members/export     → export          // xlsx of the current filter
+GET    members/form       → create          // empty DynamicForm
+GET    members/{id}/form  → edit            // pre-filled DynamicForm
+GET    members/{id}/show  → show            // DynamicShow
+POST   members/create     → store
+POST   members/{id}/edit  → update
+DELETE members/{id}/destroy → destroy
+```
+
+---
+
+## 3. State 1 — Index / list table
+
+The list screen is **declared on the model**. The model extends `SearchableModel`,
+implements `table()` (columns + filters + sort), and `indexResource()` (the row
+shape). `SearchableModel::prepareDBQuery()` turns the request filters into a
+paginated query for you.
+
+### 3.1 Model
+
+```php
+use App\DynamicUI\Models\SearchableModel;
+use App\DynamicUI\Models\Table\DynamicTable;
+use App\DynamicUI\Models\Table\TableColumn;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
+class Member extends SearchableModel
+{
+    use HasUuids;
+
+    protected $table = 'about_members';
+
+    protected $fillable = ['name', 'role_translations', 'photo', 'sort', 'is_published'];
+
+    protected function casts(): array
+    {
+        return ['role_translations' => 'array', 'sort' => 'integer', 'is_published' => 'boolean'];
+    }
+
+    /** The index table: columns, presentation, default sort. */
+    public static function table(string $guard = 'admin'): DynamicTable
+    {
+        return DynamicTable::make()
+            // text column that also shows a thumbnail from another key
+            ->add(TableColumn::text('name', trans('about::table.name'))->image('photo_url'))
+            // a translatable column: search by the json key, DISPLAY the localized accessor
+            ->add(TableColumn::text('role_translations', trans('about::table.role'))
+                ->displayKey('role')->notSortable())
+            ->add(TableColumn::number('sort', trans('about::table.sort')))
+            ->add(TableColumn::boolean('is_published', trans('about::table.published')))
+            ->add(TableColumn::date('created_at', trans('about::table.created_at')))
+            // the row actions column (show / edit / delete buttons)
+            ->add(TableColumn::actions('actions', trans('about::table.actions')))
+            ->defaultSort('sort', 'asc')
+            ->exportUrl(route('admin.members.export')); // optional: enables the export button
+    }
+
+    /** The Resource used to render each index row (and the export). */
+    public static function indexResource(): ?string
+    {
+        return IndexMemberResource::class;
+    }
+}
+```
+
+> **`search_key` vs `display_key`.** A column searches/sorts by its `search_key`
+> (a real DB column) but renders the cell from `display_key` (defaults to the same
+> key). For a translatable column, search by the json column
+> (`role_translations`) and display the localized accessor (`->displayKey('role')`).
+
+**Common column types** (all take `(search_key, label)`):
+
+```php
+TableColumn::text('title', 'Title')
+TableColumn::number('price', 'Price')
+TableColumn::boolean('is_active', 'Active')
+TableColumn::date('created_at', 'Created')
+TableColumn::badge('status', 'Status', BadgeColor::Green)->badgeColors(['paid' => 'green', 'due' => 'red'])
+TableColumn::select('type', AllowedValuesSelectInput::static([...]), 'Type') // filterable dropdown
+TableColumn::actions('actions', 'Actions')
+```
+
+Column modifiers: `->displayKey()`, `->image('photo_url')`, `->link($url)`,
+`->notSortable()`, `->notSearchable()`, `->hideFromTable()`, `->searchMethods([...])`.
+
+### 3.2 Index Resource (the row shape + action buttons)
+
+```php
+use App\DynamicUI\Models\Table\ColumnAction;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Member */
+class IndexMemberResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id'           => $this->id,
+            'name'         => $this->name,
+            'photo_url'    => $this->photo_url,   // read by the column's ->image('photo_url')
+            'role'         => $this->role ?? '--', // read by the column's ->displayKey('role')
+            'sort'         => $this->sort,
+            'is_published' => (bool) $this->is_published,
+            'created_at'   => $this->created_at,
+            // the `actions` column reads this array of buttons
+            'actions'      => [
+                ColumnAction::showAction($this->id, 'member'),   // → nuxt_admin.member.show
+                ColumnAction::editAction($this->id, 'member'),   // → nuxt_admin.member.edit
+                ColumnAction::deleteAction($this->id, 'member', 'admin'), // emits deleteButtonClicked
+            ],
+        ];
+    }
+}
+```
+
+> Every table column reads its cell from the **Resource output** by `display_key`
+> — so localized labels, relation fields and formatted values only need to exist
+> on the resource, not the raw model. That is why `indexResource()` matters: the
+> export reuses the exact same row shape.
+
+### 3.3 Controller
+
+```php
+class MemberController extends Controller
+{
+    public function __construct(private readonly MemberRepository $repository) {}
+
+    public function index()
+    {
+        $filters = request()->validate(Member::getFilterRequestRules());
+        return $this->jsonResponse([
+            'members' => IndexMemberResource::collection($this->repository->index($filters))->resource,
+        ]);
+    }
+
+    public function indexTableData()
+    {
+        return $this->jsonResponse(['table_data' => Member::table()]);
+    }
+
+    public function export()
+    {
+        $filters = request()->validate(Member::getFilterRequestRules());
+        return Member::exportTable(Member::query(), $filters, 'members.xlsx');
+    }
+}
+```
+
+### 3.4 Repository (the index query)
+
+```php
+class MemberRepository extends BaseRepository
+{
+    public function __construct() { parent::__construct(Member::class); }
+
+    public function index($filters): LengthAwarePaginator
+    {
+        // prepareDBQuery applies the requested search/sort/paginate for you.
+        return Member::prepareDBQuery(Member::query(), $filters);
+        // Need constraints? Pass a scoped builder:
+        //   Member::prepareDBQuery(Member::query()->where('is_published', true), $filters);
+    }
+}
+```
+
+That is the entire index state: **one `table()` on the model, one Resource, three
+controller methods.** Filtering, sorting, pagination and export are handled by
+`SearchableModel`.
+
+---
+
+## 4. State 2 — Create / edit form
+
+Forms are built in the **repository** by `getDynamicForm(?$model = null)`. The
+same method builds **create** (no model → empty inputs) and **edit** (a model →
+inputs pre-filled with `->value(...)`). One method, both screens.
+
+### 4.1 Repository — `getDynamicForm`
+
+```php
+use App\DynamicUI\enums\FormMethods;
+use App\DynamicUI\Models\Form\DynamicForm;
+use App\DynamicUI\Models\Form\Inputs\DynamicInput;
+
+public function getDynamicForm(?Member $member = null): DynamicForm
+{
+    $languages = TranslationServices::getEnabledLanguagesKeys(); // ['en','ar',...]
+
+    return DynamicForm::make(
+        // where the form POSTs (create vs edit)
+        submitLink: $member ? route('admin.members.edit', ['member' => $member->id])
+                            : route('admin.members.create'),
+        redirectTo: '/members', // frontend route to go to after success
+    )
+        ->method(FormMethods::Post)
+        ->title($member ? trans('about::form.edit_member') : trans('about::form.create_member'))
+        ->actionButton($member ? trans('about::form.update') : trans('about::form.save'))
+
+        // --- plain inputs -------------------------------------------------
+        ->add(DynamicInput::text('name', trans('about::form.name'))->value($member?->name))
+        ->add(DynamicInput::email('email', trans('about::form.email'))->optional()->value($member?->email))
+        ->add(DynamicInput::number('sort', trans('about::form.sort'))->optional()->value($member?->sort ?? 0))
+        ->add(DynamicInput::boolean('is_published', trans('about::form.published'))->value($member?->is_published ?? true))
+        ->add(DynamicInput::file('photo', trans('about::form.photo'))->optional())
+
+        // --- one input PER enabled language (translatable field) ----------
+        // submits as role_translations[en], role_translations[ar], …
+        ->addMany($languages->map(fn ($lang) => DynamicInput::text(
+            "role_translations[$lang]", trans('about::form.role') . " ($lang)",
+        )->optional()->value($member?->role_translations[$lang] ?? null)))
+
+        // --- keyed sub-fields (a json column) -----------------------------
+        // submits as links[linkedin], links[github], …
+        ->add(DynamicInput::text('links[linkedin]', 'LinkedIn')->optional()->value($member?->links['linkedin'] ?? null))
+        ->add(DynamicInput::text('links[github]', 'GitHub')->optional()->value($member?->links['github'] ?? null));
+}
+```
+
+**Available inputs** — `DynamicInput::` factories: `text`, `textarea`,
+`textEditor` (rich text), `email`, `number`, `date`, `dateTime`, `time`,
+`boolean`, `color`, `file`, `hidden`. Modifiers: `->value()`, `->optional()` /
+`->required(false)`, `->placeholder()`, `->colSpan(2)` (full width),
+`->disabled()`, `->id()`.
+
+### 4.2 Select inputs (dropdowns)
+
+```php
+use App\DynamicUI\Models\Form\Inputs\SelectInput;
+use App\DynamicUI\Models\Form\SelectInputValue;
+
+// static options
+SelectInput::make('status', 'Status')
+    ->staticOptions([
+        new SelectInputValue('draft', 'Draft'),
+        new SelectInputValue('published', 'Published'),
+    ])
+    ->value($model?->status);
+
+// options fetched live from another endpoint (server-side search)
+SelectInput::make('client_id', 'Client')
+    ->fromTable(route('admin.clients.table-data'))
+    ->value($project?->client_id);
+
+// dependent select — reloads when another input changes
+SelectInput::make('city_id', 'City')
+    ->fromTable(route('admin.cities.table-data'))
+    ->dependsOn('country_id', 'country'); // ?country=<value of country_id>
+
+// multi-select (submits an array)
+SelectInput::make('tag_ids', 'Tags')->multiple()->fromTable(route('admin.tags.table-data'));
+```
+
+### 4.3 Repeatable & nested containers
+
+A `DynamicInputContainer` groups inputs; make it **repeatable** so the user can
+add/remove whole rows (order items, gallery images, pricing tiers…).
+
+```php
+use App\DynamicUI\Models\Form\DynamicInputContainer;
+
+// (a) repeatable rows built straight from fluent objects that carry ->value()
+->add(DynamicInputContainer::repeatableRows(
+    name: 'gallery',
+    label: trans('product::form.gallery'),
+    rows: collect($product?->gallery ?? [])
+        ->map(fn ($path) => [DynamicInput::file('image', 'Image')->optional()->value($path)])
+        ->all()
+        ?: [[DynamicInput::file('image', 'Image')->optional()]], // one empty template row
+))
+
+// (b) repeatable rows + an auto per-language translation sub-section
+->add(DynamicInputContainer::repeatableWithTranslations(
+    name: 'values',
+    label: 'Variety values',
+    regularInputs: [DynamicInput::number('price', 'Price')],
+    translationFieldName: 'value',   // → values[i][value_translations][en]
+    existingData: $existing,
+))
+```
+
+> **Field names are pre-bracketed** (`gallery[0][image]`,
+> `values[0][value_translations][en]`), so submitting by name yields a clean
+> nested array. A container may itself be **repeatable inside another repeatable**
+> row — e.g. the product pricing tier's per-language **features list**
+> (`pricing_tiers[i][features][en][j][value]`). See README → *repeatableRows* and
+> NUXT_INTEGRATION §2.4.
+
+### 4.4 Controller (create / edit / store / update)
+
+```php
+public function create()               // GET members/form
+{ return $this->jsonResponse(['data' => $this->repository->getDynamicForm()]); }
+
+public function edit($memberId)        // GET members/{id}/form
+{
+    $member = $this->repository->getModel($memberId);
+    return $this->jsonResponse(['data' => $this->repository->getDynamicForm($member)]);
+}
+
+public function store(MemberRequest $request)     // POST members/create
+{
+    $member = $this->repository->store($request->validated());
+    return $this->jsonResponse(['message' => trans('about::admin.created'), 'id' => $member->id]);
+}
+
+public function update($memberId, MemberRequest $request)  // POST members/{id}/edit
+{
+    $this->repository->update($memberId, $request->validated());
+    return $this->jsonResponse(['message' => trans('about::admin.updated'), 'id' => $memberId]);
+}
+```
+
+### 4.5 Repository (persisting + normalising input)
+
+```php
+public function store($data): Member  { return Member::create($this->prepareData($data)); }
+
+public function update(string $id, mixed $data): Member
+{
+    $member = $this->getModel($id);
+    $member->update($this->prepareData($data, $member));
+    return $member;
+}
+
+/** Normalise submitted inputs before persisting (uploads, cleanup, casts). */
+private function prepareData(array $data, ?Member $member = null): array
+{
+    // file upload: store a new file; keep the existing path if nothing new arrived
+    if (array_key_exists('photo', $data)) {
+        $photo = $data['photo'];
+        if ($photo instanceof \Illuminate\Http\UploadedFile) {
+            $data['photo'] = $photo->store(Member::PHOTO_PATH, 'public');
+        } elseif (!is_string($photo) || $photo === '') {
+            unset($data['photo']); // never wipe the current image
+        }
+    }
+    return $data;
+}
+```
+
+### 4.6 FormRequest
+
+Hand-write the rules (the Member example), or derive them from the form with
+`$this->repository->getDynamicForm()->validationRules()` where practical:
+
+```php
+class MemberRequest extends FormRequest
+{
+    public function authorize(): bool { return true; }
+
+    public function rules(): array
+    {
+        return [
+            'name'                => ['required', 'string', 'max:150'],
+            'role_translations'   => ['nullable', 'array'],
+            'role_translations.*' => ['nullable', 'string', 'max:150'],
+            'links'               => ['nullable', 'array'],
+            'links.*'             => ['nullable', 'url', 'max:255'],
+            'sort'                => ['nullable', 'integer', 'min:0'],
+            'is_published'        => ['nullable', 'boolean'],
+            // validate the image only when a fresh file is uploaded (edit resubmits a path)
+            'photo'               => ['nullable', $this->imageIfUploaded()],
+        ];
+    }
+}
+```
+
+---
+
+## 5. State 2b — Tabbed form
+
+When one screen needs **several forms** (e.g. project details + milestones +
+payments), wrap each `DynamicForm` in a `FormTab` and collect them in a
+`TabbedForm`. On **create** you usually expose only the first tab; the rest appear
+once the record exists.
+
+```php
+use App\DynamicUI\Models\Form\TabbedForm;
+use App\DynamicUI\Models\Form\FormTab;
+
+public function getTabbedForm(?Project $project = null): TabbedForm
+{
+    $tabbed = TabbedForm::make(
+        $project ? trans('project::form.edit') : trans('project::form.create'),
+        icon: LucideIcons::FolderKanban,
+    )->tab(FormTab::make('details', trans('project::form.tab_details'),
+        $this->getDynamicForm($project), LucideIcons::FolderKanban));
+
+    if ($project) {
+        $tabbed
+            ->tab(FormTab::make('milestones', trans('project::form.tab_milestones'),
+                $this->getMilestonesForm($project), LucideIcons::ListChecks, $project->milestones_count))
+            ->tab(FormTab::make('payments', trans('project::form.tab_payments'),
+                $this->getPaymentsForm($project), LucideIcons::BadgeDollarSign, $project->payments_count));
+    }
+
+    return $tabbed;
+}
+```
+
+Each `FormTab` carries its **own** `submitLink`/`formMethod`, so tabs POST
+independently. The frontend detects a tabbed form by the presence of `data.tabs`.
+
+---
+
+## 6. State 3 — Detail / show page
+
+The detail screen is built in the repository by `getDynamicShow($id)`. A
+`DynamicShow` has a header (title/subtitle/icon), header **actions**, and one or
+more **sections** (or **tabs** of sections).
+
+### 6.1 Sections
+
+| Section | Use for | Holds |
+|---------|---------|-------|
+| `KeyValueSection` | a grid of label/value fields | `ShowField`s |
+| `ListSection` | a list of cards (addresses, links) | `ListItem`s (each holds `ShowField`s) |
+| `TableSection` | an inline table (line items, history) | `columns()` + `rows()` |
+
+### 6.2 Repository — `getDynamicShow`
+
+```php
+use App\DynamicUI\Models\Show\DynamicShow;
+use App\DynamicUI\Models\Show\Sections\KeyValueSection;
+use App\DynamicUI\Models\Show\Sections\TableSection;
+use App\DynamicUI\Models\Show\ShowAction;
+use App\DynamicUI\Models\Show\ShowField;
+use App\DynamicUI\enums\LucideIcons;
+use App\DynamicUI\enums\TailwindClasses;
+use App\DynamicUI\Models\Table\ColumnAction;
+
+public function getDynamicShow($id): DynamicShow
+{
+    $member = $this->getModel($id);
+
+    return DynamicShow::make($member->name, $member->role, LucideIcons::UserRound)
+        // header actions
+        ->action(ShowAction::link(trans('common.edit'),
+            route('nuxt_admin.members.edit', $member->id), LucideIcons::Pen))
+        ->action(ShowAction::emit(trans('about::show.delete'),
+            ColumnAction::deleteButtonClickedEventName, LucideIcons::Trash2, TailwindClasses::TextDanger))
+
+        // a key/value section
+        ->section(
+            KeyValueSection::make(trans('about::show.details'), LucideIcons::UserRound)
+                ->add(ShowField::image(trans('about::show.photo'), $member->photo_url)->colSpan(2))
+                ->add(ShowField::text(trans('about::show.name'), $member->name)->icon(LucideIcons::User))
+                ->add(ShowField::email(trans('about::show.email'), $member->email)->icon(LucideIcons::Mail))
+                ->add(ShowField::boolean(trans('about::show.published'), $member->is_published))
+                ->add(ShowField::dateTime(trans('about::show.created_at'), $member->created_at))
+                ->add(ShowField::html(trans('about::show.description'), $member->description)->colSpan(2))
+        )
+
+        // an inline table section
+        ->section(
+            TableSection::make(trans('project::show.payments'), LucideIcons::BadgeDollarSign, emptyText: '—')
+                ->columns(['Date', 'Amount', 'Method'])
+                ->rows($member->payments->map(fn ($p) => [$p->paid_at, $p->amount, $p->method])->all())
+        );
+}
+```
+
+### 6.3 Show fields
+
+`ShowField::` factories: `text`, `number`, `money($label,$value,$currency)`,
+`boolean`, `date`, `dateTime`, `email`, `phone`, `image`, `color`, `tags($label,
+$array)`, `html`, `link($label,$value,$href)`, `map($label,$lat,$lng)`,
+`badge($label,$value,$color)`. Modifiers: `->icon()`, `->colSpan(2)`,
+`->currency()`, `->badgeColor()`, `->href()`.
+
+### 6.4 Tabbed show (optional)
+
+For a large record, group sections into tabs:
+
+```php
+DynamicShow::make($project->reference, $project->title, LucideIcons::FolderKanban)
+    ->tab(ShowTab::make('overview', 'Overview', LucideIcons::Info)
+        ->add(KeyValueSection::make('Details')->add(ShowField::text('Title', $project->title))))
+    ->tab(ShowTab::make('payments', 'Payments', LucideIcons::BadgeDollarSign, $project->payments_count)
+        ->add(TableSection::make('History')->columns(['Date','Amount'])->rows($rows)));
+```
+
+### 6.5 Controller
+
+```php
+public function show($memberId)  // GET members/{id}/show
+{ return $this->jsonResponse(['show' => $this->repository->getDynamicShow($memberId)]); }
+```
+
+---
+
+## 7. The complete triad, end to end
+
+A minimal but complete resource — all the files, in order. This is the whole
+About/Member module condensed; copy it and rename to scaffold a new resource.
+
+<details>
+<summary><b>Model</b> — <code>Models/Member.php</code></summary>
+
+```php
+class Member extends SearchableModel
+{
+    use HasUuids;
+    protected $table = 'about_members';
+    protected $fillable = ['name', 'role_translations', 'photo', 'links', 'sort', 'is_published'];
+    protected function casts(): array
+    { return ['role_translations' => 'array', 'links' => 'array', 'sort' => 'integer', 'is_published' => 'boolean']; }
+
+    public function scopePublished($q) { return $q->where('is_published', true); }
+    public function getRoleAttribute(): ?string { return $this->localize($this->role_translations); }
+    public function getPhotoUrlAttribute(): ?string { return file_url($this->photo); }
+
+    public static function table(string $guard = 'admin'): DynamicTable
+    {
+        return DynamicTable::make()
+            ->add(TableColumn::text('name', trans('about::table.name'))->image('photo_url'))
+            ->add(TableColumn::number('sort', trans('about::table.sort')))
+            ->add(TableColumn::boolean('is_published', trans('about::table.published')))
+            ->add(TableColumn::actions('actions', trans('about::table.actions')))
+            ->defaultSort('sort', 'asc');
+    }
+
+    public static function indexResource(): ?string { return IndexMemberResource::class; }
+}
+```
+</details>
+
+<details>
+<summary><b>Repository</b> — <code>Repositories/Admin/MemberRepository.php</code></summary>
+
+```php
+class MemberRepository extends BaseRepository
+{
+    public function __construct() { parent::__construct(Member::class); }
+
+    public function index($filters): LengthAwarePaginator { return Member::prepareDBQuery(Member::query(), $filters); }
+    public function store($data): Member { return Member::create($this->prepareData($data)); }
+    public function update(string $id, mixed $data): Member
+    { $m = $this->getModel($id); $m->update($this->prepareData($data, $m)); return $m; }
+    public function delete(string $id): bool { return (bool) $this->getModel($id)->delete(); }
+
+    public function getDynamicForm(?Member $member = null): DynamicForm { /* §4.1 */ }
+    public function getDynamicShow($id): DynamicShow { /* §6.2 */ }
+    private function prepareData(array $data, ?Member $member = null): array { /* §4.5 */ }
+}
+```
+</details>
+
+<details>
+<summary><b>Controller</b> — <code>Http/Controllers/Admin/MemberController.php</code></summary>
+
+```php
+class MemberController extends Controller
+{
+    public function __construct(private readonly MemberRepository $repository) {}
+
+    public function index()          { $f = request()->validate(Member::getFilterRequestRules());
+        return $this->jsonResponse(['members' => IndexMemberResource::collection($this->repository->index($f))->resource]); }
+    public function indexTableData() { return $this->jsonResponse(['table_data' => Member::table()]); }
+    public function export()         { $f = request()->validate(Member::getFilterRequestRules());
+        return Member::exportTable(Member::query(), $f, 'members.xlsx'); }
+    public function create()         { return $this->jsonResponse(['data' => $this->repository->getDynamicForm()]); }
+    public function edit($id)        { return $this->jsonResponse(['data' => $this->repository->getDynamicForm($this->repository->getModel($id))]); }
+    public function show($id)        { return $this->jsonResponse(['show' => $this->repository->getDynamicShow($id)]); }
+    public function store(MemberRequest $r)      { $m = $this->repository->store($r->validated());
+        return $this->jsonResponse(['message' => trans('about::admin.created'), 'id' => $m->id]); }
+    public function update($id, MemberRequest $r){ $this->repository->update($id, $r->validated());
+        return $this->jsonResponse(['message' => trans('about::admin.updated'), 'id' => $id]); }
+    public function destroy($id)     { $this->repository->delete($id);
+        return $this->jsonResponse(['message' => trans('about::admin.deleted'), 'id' => $id]); }
+}
+```
+</details>
+
+<details>
+<summary><b>Routes</b> — <code>routes/admin_api.php</code></summary>
+
+```php
+Route::group(['middleware' => 'auth:admins-api', 'prefix' => 'members'], function () {
+    Route::get('/', [MemberController::class, 'index'])->name('members.index');
+    Route::get('table-data', [MemberController::class, 'indexTableData'])->name('members.table-data');
+    Route::get('export', [MemberController::class, 'export'])->name('members.export');
+    Route::get('form', [MemberController::class, 'create'])->name('members.form');
+    Route::get('{member}/form', [MemberController::class, 'edit'])->name('members.edit-form');
+    Route::get('{member}/show', [MemberController::class, 'show'])->name('members.show');
+    Route::post('create', [MemberController::class, 'store'])->name('members.create');
+    Route::post('{member}/edit', [MemberController::class, 'update'])->name('members.edit');
+    Route::delete('{member}/destroy', [MemberController::class, 'destroy'])->name('members.destroy');
+});
+```
+> The `admin.` name prefix (making `admin.members.edit`) is added by the module's
+> RouteServiceProvider. Route names in **`admin.*`** target the API (form submit
+> URLs); **`nuxt_admin.*`** target the frontend pages (navigation links).
+</details>
+
+---
+
+## 8. Reference tables
+
+### 8.1 Form input factories — `DynamicInput::`
+
+| Factory | Frontend type | Notes |
+|---------|---------------|-------|
+| `text` / `textarea` / `textEditor` | `text` / `textAria` / `textEditor` | plain / multiline / rich text |
+| `email` `number` `date` `dateTime` `time` | matching widgets | typed inputs |
+| `boolean` | `boolean` | toggle |
+| `color` | `color` | colour picker |
+| `file` | `file` | value on edit = current file URL |
+| `hidden` | `hidden` | non-visible value |
+
+Modifiers: `->value()` `->required(bool)` `->optional()` `->placeholder()`
+`->colSpan(int)` `->disabled()` `->id()` `->type(DynamicInputTypes)`.
+
+`SelectInput`: `->staticOptions([SelectInputValue,…])` `->fromTable($url,$opts)`
+`->options(AllowedValuesSelectInput)` `->dependsOn($inputId,$param)` `->multiple()`.
+
+### 8.2 Table columns — `TableColumn::`
+
+`text` `number` `boolean` `date` `select($k,$allowed,$label)`
+`badge($k,$label,$color)` `actions()`. Modifiers: `->displayName()`
+`->displayKey()` `->image($k)` `->link($url)` `->badgeColors($map)`
+`->notSortable()` `->notSearchable()` `->hideFromTable()` `->searchMethods([])`.
+
+Row actions — `ColumnAction::` `showAction($id,$name)` `editAction($id,$name)`
+`deleteAction($id,$name,$domain)` `linkAction()` `generateActions($id,$name,$del,$edit,$view)`.
+
+### 8.3 Show fields — `ShowField::`
+
+`text` `number` `money($l,$v,$currency)` `boolean` `date` `dateTime` `email`
+`phone` `image` `color` `tags($l,$array)` `html` `link($l,$v,$href)`
+`map($l,$lat,$lng)` `badge($l,$v,$color)`. Modifiers: `->icon()` `->colSpan()`
+`->currency()` `->badgeColor()` `->href()`.
+
+### 8.4 Enums
+
+| Enum | Cases |
+|------|-------|
+| `FormMethods` | `Get` `Post` `Put` `Delete` |
+| `ShowFieldType` | text, number, money, boolean, date, datetime, badge, link, image, email, phone, color, tags, html, map |
+| `BadgeColor` | gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, blue, indigo, violet, purple, pink, rose |
+| `TailwindClasses` | `TextPrimary` `TextSuccess` `TextDanger` `TextWarning` … (semantic text/fill colours) |
+| `LucideIcons` | 1500+ Lucide icon cases (e.g. `LucideIcons::UserRound`) |
+
+---
+
+## 9. Using DynamicUI as a package in another project
+
+DynamicUI is a self-contained set of builder objects under
+`App\DynamicUI\*`. To reuse it, publish the `app/DynamicUI` tree (ideally under a
+package namespace, e.g. `AriyaTech\DynamicUI`) and wire these small host hooks:
+
+**Bring with the package** (no external deps):
+- `Models/Form/*`, `Models/Table/*`, `Models/Show/*`, `Models/SearchableModel.php`
+- `enums/*`, `Concerns/SerializesToJson.php`, `Support/TableExcelExport.php`
+
+**Provide in the host app** (the seams DynamicUI expects):
+
+| Seam | What the toolkit needs | Reference here |
+|------|------------------------|----------------|
+| `BaseRepository` | `getModel($id)` + CRUD skeleton your repositories extend | `app/Repository/BaseRepository.php` |
+| Controller base | a `jsonResponse(array)` helper | `App\Http\Controllers\Controller` |
+| Translations | `getEnabledLanguagesKeys()` / `getDefaultLanguageKey()` for per-language fields | `App\Services\TranslationServices` |
+| `file_url()` | resolve a stored path → public URL (for images/files) | global helper |
+| Excel export | `maatwebsite/excel` (only if you use `exportTable`) | `Support/TableExcelExport.php` |
+
+**Frontend.** The package only produces JSON; the renderer is separate. Any
+frontend that follows [`NUXT_INTEGRATION.md`](NUXT_INTEGRATION.md) can consume it.
+That contract is the package's public interface — keep it and the builders in sync
+(a builder change that alters the emitted JSON must update `NUXT_INTEGRATION.md`).
+
+**Checklist to add a new resource in a host project:**
+
+1. `Model extends SearchableModel` → implement `table()` + `indexResource()`.
+2. `Resource` → the row shape + `ColumnAction` buttons.
+3. `Repository extends BaseRepository` → `index/store/update/delete` +
+   `getDynamicForm()` + `getDynamicShow()`.
+4. `FormRequest` → validation.
+5. `Controller` → the 9 endpoints from §2.
+6. Routes → mount the endpoints; expose `admin.*` (API) names.
