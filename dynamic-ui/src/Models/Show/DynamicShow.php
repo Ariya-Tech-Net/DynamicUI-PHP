@@ -1,0 +1,115 @@
+<?php
+
+namespace AriyaTech\DynamicUI\Models\Show;
+
+use AriyaTech\DynamicUI\Concerns\SerializesToJson;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\Models\Show\Sections\ShowSection;
+use Illuminate\Contracts\Support\Arrayable;
+use JsonSerializable;
+
+/**
+ * A complete dynamic **show** (detail) page — the read-only counterpart of
+ * {@see \AriyaTech\DynamicUI\Models\Form\DynamicForm}. It has a title, optional
+ * top-level action buttons, and a set of {@see ShowTab}s; each tab holds
+ * {@see Sections\ShowSection}s (key/value panels, lists, tables).
+ *
+ * Tabbed (customer):
+ *
+ *   DynamicShow::make($customer->name, trans('customer::show.customer'), LucideIcons::User)
+ *       ->action(ShowAction::link(trans('common.edit'), route('nuxt_admin.customer.edit', $customer), LucideIcons::Pen))
+ *       ->tab(ShowTab::make('overview', trans('customer::show.overview'), LucideIcons::User)->add($contactSection))
+ *       ->tab(ShowTab::make('orders', trans('customer::show.orders'), LucideIcons::ShoppingCart, $customer->orders_count)->add($ordersTable));
+ *
+ * Single-page (coupon) — `section()` drops sections into one implicit tab:
+ *
+ *   DynamicShow::make($coupon->code, trans('orders::show.coupon'), LucideIcons::Ticket)
+ *       ->section($detailsSection);
+ */
+class DynamicShow implements Arrayable, JsonSerializable {
+
+    use SerializesToJson;
+
+    /** @var ShowAction[] */
+    public array $actions = [];
+    /** @var ShowTab[] */
+    public array $tabs = [];
+
+    private ?ShowTab $defaultTab = null;
+
+    public function __construct(
+        public string       $title,
+        public ?string      $subtitle = null,
+        public ?LucideIcons $icon = null,
+    ) {
+    }
+
+    public static function make(string $title, ?string $subtitle = null, ?LucideIcons $icon = null): self
+    {
+        return new self($title, $subtitle, $icon);
+    }
+
+    public function action(ShowAction $action): self
+    {
+        $this->actions[] = $action;
+        return $this;
+    }
+
+    /** @param ShowAction[] $actions */
+    public function actions(array $actions): self
+    {
+        foreach ($actions as $action)
+        {
+            if ($action instanceof ShowAction)
+            {
+                $this->actions[] = $action;
+            }
+        }
+        return $this;
+    }
+
+    public function tab(ShowTab $tab): self
+    {
+        $this->tabs[] = $tab;
+        return $this;
+    }
+
+    public function addMany(iterable $tabs): self
+    {
+        foreach ($tabs as $tab)
+        {
+            if ($tab instanceof ShowTab)
+            {
+                $this->tabs[] = $tab;
+            }
+        }
+        return $this;
+    }
+
+    /**
+     * Convenience for pages that don't need tabs: append a section to a single
+     * implicit "overview" tab. The frontend renders a one-tab show without a tab
+     * bar. Don't mix with explicit {@see tab()} calls on the same page.
+     */
+    public function section(ShowSection $section): self
+    {
+        if ($this->defaultTab === null)
+        {
+            $this->defaultTab = ShowTab::make('overview', trans('common.overview'));
+            $this->tabs[] = $this->defaultTab;
+        }
+        $this->defaultTab->add($section);
+        return $this;
+    }
+
+    public function toArray(): array
+    {
+        return array_filter([
+            'title'    => $this->title,
+            'subtitle' => $this->subtitle,
+            'icon'     => $this->icon?->value,
+            'actions'  => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
+            'tabs'     => array_map(fn (ShowTab $t) => $t->toArray(), $this->tabs),
+        ], fn ($v) => $v !== null);
+    }
+}

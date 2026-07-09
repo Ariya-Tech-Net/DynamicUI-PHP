@@ -1,0 +1,66 @@
+<?php
+
+namespace AriyaTech\DynamicUI\Models\Form;
+
+use AriyaTech\DynamicUI\Concerns\SerializesToJson;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+use Illuminate\Contracts\Support\Arrayable;
+use JsonSerializable;
+
+/**
+ * A form page split into tabs, each tab carrying its own {@see DynamicForm}
+ * (its own submit link, method and fields). The editable counterpart of
+ * {@see \AriyaTech\DynamicUI\Models\Show\DynamicShow}: where DynamicShow tabs hold
+ * read-only sections, a TabbedForm's tabs hold independent forms.
+ *
+ *   TabbedForm::make($patient->name, trans('patient::form.edit_patient'), LucideIcons::User)
+ *       ->tab(FormTab::make('public', trans('patient::form.public_data'), $editForm, LucideIcons::IdCard))
+ *       ->tab(FormTab::make('records', trans('clinic::record.record'), $recordForm, LucideIcons::FileText));
+ */
+class TabbedForm implements Arrayable, JsonSerializable {
+
+    use SerializesToJson;
+
+    /** @var FormTab[] */
+    public array $tabs = [];
+
+    public function __construct(
+        public string       $title,
+        public ?string      $subtitle = null,
+        public ?LucideIcons $icon = null,
+    ) {
+    }
+
+    public static function make(string $title, ?string $subtitle = null, ?LucideIcons $icon = null): self
+    {
+        return new self($title, $subtitle, $icon);
+    }
+
+    public function tab(FormTab $tab): self
+    {
+        $this->tabs[] = $tab;
+        return $this;
+    }
+
+    public function addMany(iterable $tabs): self
+    {
+        foreach ($tabs as $tab)
+        {
+            if ($tab instanceof FormTab)
+            {
+                $this->tabs[] = $tab;
+            }
+        }
+        return $this;
+    }
+
+    public function toArray(): array
+    {
+        return array_filter([
+            'title'    => $this->title,
+            'subtitle' => $this->subtitle,
+            'icon'     => $this->icon?->value,
+            'tabs'     => array_map(fn (FormTab $t) => $t->toArray(), $this->tabs),
+        ], fn ($v) => $v !== null);
+    }
+}

@@ -1,0 +1,955 @@
+# Nuxt Integration — Dynamic Forms & Tables JSON Contract
+
+This document describes the **exact JSON** the API emits for dynamic forms and
+tables, and what the frontend must send back. It is the contract between the
+Laravel `BaseClasses` toolkit (see [`README.md`](README.md)) and the Nuxt admin.
+
+All payloads come wrapped in the standard `jsonResponse` envelope. The relevant
+keys are `data` (forms) and `table_data` (tables).
+
+---
+
+## 1. Endpoints & envelopes
+
+For an admin resource `X`, the conventional endpoints are:
+
+| Purpose            | Returns                                   |
+|--------------------|-------------------------------------------|
+| `create` / `edit`  | `{ "data": <DynamicForm> }`               |
+| `indexTableData`   | `{ "table_data": <DynamicTable> }`        |
+| `index`            | `{ "<resources>": <paginated collection> }` (filtered/sorted/paginated) |
+| `show`             | `{ "show": <DynamicShow> }` (read-only detail page — §6) |
+| `store` / `update` | `{ "message": "...", "id": "..." }`       |
+
+`create` and `edit` return the **same** `DynamicForm` shape — `edit` just comes
+pre-filled with `value`s.
+
+> Some portal edit pages return a **`TabbedForm`** under `data` instead of a plain
+> `DynamicForm` — several independent forms in tabs (e.g. the doctor "edit patient"
+> page). Detect it via `data.tabs` and render per §7.
+
+---
+
+## 2. Forms — the `DynamicForm` shape
+
+```jsonc
+{
+  "submitLink": "https://api.../admin/coupons",   // where to POST/PUT the form
+  "redirectTo": "/coupons",                        // SPA route to go to on success
+  "formMethod": "POST",                            // POST (create) | PUT (edit) | GET | DELETE
+  "inputs": [ /* Field | Container, in order */ ],
+  "formTitle": "Create Coupon",
+  "cancelButtonTitle": null,                        // may be null
+  "actionButtonTitle": null                         // may be null
+}
+```
+
+Submit the form to `submitLink` using `formMethod`, sending each field's `value`
+keyed by its `name`. On success, navigate to `redirectTo`.
+
+### 2.1 Field (`DynamicInput`)
+
+```jsonc
+{
+  "id": "code",            // unique id (defaults to name)
+  "name": "code",          // request key — what you submit
+  "label": "Code",
+  "type": "string",        // see field types below
+  "value": "SAVE10",       // OMITTED when empty (create mode)
+  "placeholder": "…",      // OMITTED when not set
+  "required": true,        // OMITTED when false → treat absence as "not required"
+  "colSpan": 1,            // grid columns the field spans
+  "disabled": true         // OMITTED unless true → render read-only/non-editable (still submitted)
+}
+```
+
+> **Falsy keys are stripped.** A field that is not required has **no** `required`
+> key (not `false`); an empty field has **no** `value`. Always treat a missing
+> key as its default.
+
+**Field types** (`type`) → suggested widget:
+
+| `type`     | Widget                          |
+|------------|---------------------------------|
+| `string`   | text input                      |
+| `text`     | text input                      |
+| `email`    | email input                     |
+| `number`   | number input                    |
+| `date`     | date picker                     |
+| `datetime-local` | date + time picker        |
+| `time`     | time picker (clock; `HH:MM`, no date) |
+| `boolean`  | checkbox / switch               |
+| `color`    | colour picker                   |
+| `file`     | file upload                     |
+| `textAria` | textarea                        |
+| `textEditor` | rich-text / WYSIWYG editor (value is an **HTML string**) |
+| `select`   | dropdown (see `SelectInput`)    |
+| `map`      | location picker — one map, submits two fields (see `MapInput`, §2.3) |
+| `hidden`   | not rendered; submitted with its `value` (e.g. a row's record id) |
+
+> **`textEditor`** renders a rich-text editor (TipTap, Quill, …). Submit the
+> editor's **HTML** as the field `value` (a string). Show it back read-only with
+> the `html` show-field type (§6.3), which renders trusted HTML.
+
+> **File uploads (`file`) & multipart.** A `file` field submits the chosen file,
+> so the whole form must be sent as `multipart/form-data` (not JSON) whenever any
+> `file` is present. The `value` on an existing record is the current file's URL
+> — show it as a preview; leaving the input untouched keeps the stored file. This
+> also works **inside repeatable containers**: the product **media gallery** is a
+> repeatable `media` container whose rows each carry a `file` (image or video), an
+> `is_main` toggle (tick one image as the cover) and, for existing rows, a
+> **hidden** `id` (`type: "hidden"`) + a `remove` flag. Submit the rows as `media[0][file]`,
+> `media[0][is_main]`, `media[0][id]`, `media[0][remove]`, …; the chosen main
+> image is mirrored to the product's `image_url` and shown in the product/order
+> tables.
+
+### 2.2 Select field (`SelectInput`)
+
+A select is a field with `type: "select"` plus `allowedValues` and optional
+`multiple`:
+
+```jsonc
+{
+  "id": "type",
+  "name": "type",
+  "label": "Type",
+  "type": "select",
+  "required": true,
+  "colSpan": 1,
+  "multiple": false,                 // OMITTED when false; true ⇒ multi-select
+  "allowedValues": {
+    "type": "static",                // "static" | "table"
+    "options": [                     // present for "static"
+      { "value": "PERCENTAGE", "text": "Percentage", "value_translations": [], "selectedValue": null },
+      { "value": "FIXED",      "text": "Fixed",      "value_translations": [], "selectedValue": null }
+    ],
+    "search_url": null               // present for "table" (see below)
+  }
+}
+```
+
+**Option source (`allowedValues.type`):**
+
+- `"static"` — render `options` directly. Each option is:
+  ```jsonc
+  {
+    "value": "PERCENTAGE",        // submit this
+    "text": "Percentage",         // show this
+    "value_translations": [],     // optional per-locale labels (object when present)
+    "selectedValue": null         // when equal to value, this option is pre-selected
+  }
+  ```
+  An option is **selected** when `option.value === option.selectedValue`.
+  - `"table"` — fetch/search options from an endpoint:
+    ```jsonc
+    { "type": "table", "options": "categories,id", "search_url": "https://api.../admin/products/search-categories" }
+    ```
+    Call `search_url` (typically `?keyword=…`) to populate the dropdown; the
+    endpoint returns an array of `{ value, text }` option objects. `options`
+    (`"table,column"`) is an optional hint.
+
+#### Dependent / cascading selects (`depends_on`)
+
+A `table` select may also carry a `depends_on` array, turning it into a
+**cascading** select whose options depend on another input's value — the classic
+country → city pair:
+
+```jsonc
+{
+  "id": "city",
+  "name": "city",
+  "label": "City",
+  "type": "select",
+  "allowedValues": {
+    "type": "table",
+    "search_url": "https://api.../admin/locations/search-cities",
+    "options": "cities,id",
+    "depends_on": [
+      { "input": "country", "param": "country_id" }
+    ]
+  }
+}
+```
+
+Each entry is `{ "input": <other field's id>, "param": <query parameter> }`:
+
+- `input` — the `id` of the field this select watches (e.g. the `country`
+  select).
+  - `param` — the query-string key to send `input`'s current value under when
+    calling `search_url` (e.g. `country_id`). When the backend omits it, it
+    defaults to the same string as `input`.
+
+Frontend behaviour for a select with `depends_on`:
+
+1. **Don't query** `search_url` until every `depends_on.input` has a value;
+   render the select disabled/empty until then.
+   2. When **any** watched `input` changes, **reset** this select's current value
+      and **re-query** `search_url`, appending one query param per dependency:
+      `…/search-cities?keyword=<typed>&country_id=<country's value>`. With several
+      entries, send them all (e.g. `?state_id=…&country_id=…`).
+   3. The endpoint returns the usual array of `{ value, text }` options, now scoped
+      to the parent value(s).
+
+`depends_on` is `null` (or absent) for standalone selects — only present, as a
+non-empty array, on cascading ones. It can appear both on form selects and on
+table **filter** selects (§3.1 `allowed_values`), so a "city" column filter can
+cascade off the "country" column filter the same way.
+
+### 2.3 Map field (`MapInput`)
+
+A field with `type: "map"`. It renders a **single** map (Leaflet/OpenStreetMap,
+Google Maps, Mapbox — your choice) where the user drops/drags a marker or hits a
+"use my location" button, but on submit it writes back **two scalar fields** — a
+latitude and a longitude — named by `latField` / `lngField`. So the rest of the
+form, the validation and the DB columns keep working with plain numbers; only the
+editing widget changes.
+
+```jsonc
+{
+  "id": "location",
+  "name": "location",            // the widget's own id (NOT submitted itself)
+  "label": "Location (pick on map)",
+  "type": "map",
+  "required": false,
+  "colSpan": 2,                  // a map usually wants the full row
+  "latField": "lat",             // submit the chosen latitude under this key
+  "lngField": "lng",             // …and the longitude under this key
+  "zoom": 13,                    // initial zoom
+  "defaultCenter": { "lat": 33.5138, "lng": 36.2765 }, // where the map opens with no marker
+  "value": { "lat": 33.51, "lng": 36.28 }              // current marker; OMITTED when unset
+}
+```
+
+Frontend behaviour:
+
+1. Center the map on `value` when present, otherwise on `defaultCenter` (fall
+   back to your own default if both are absent), at `zoom`.
+2. Show a draggable marker; optionally offer browser geolocation to drop it on
+   the user's position.
+3. On every marker move, set the form values **`latField` → lat** and
+   **`lngField` → lng** (e.g. `form.lat` / `form.lng`). Do **not** submit a
+   `location` key — it's only the widget id.
+4. The backend validates the two fields it named (`lat`: numeric `-90..90`,
+   `lng`: numeric `-180..180`), so submit them as numbers.
+
+> One map widget therefore maps to two columns. The same JSON drives the
+> customer "select your position" picker and the admin store-location picker.
+
+### 2.4 Container (`DynamicInputContainer`)
+
+A group of fields, identified by `type: "container"`. Containers can be
+collapsible, **repeatable** (user adds/removes whole rows), and nested.
+
+```jsonc
+{
+  "type": "container",
+  "name": "values",
+  "label": "Values",
+  "description": null,
+  "collapsible": false,
+  "defaultExpanded": true,
+  "repeatable": true,            // user can add/remove rows
+  "groupLabel": "Value",
+  "inputs": [
+    // For a repeatable container, each row is itself a container:
+    {
+      "type": "container",
+      "name": "values[0]",
+      "label": null,
+      "repeatable": false,
+      "inputs": [
+        { "id": "values[0][is_shown]", "name": "values[0][is_shown]", "label": "Shown", "type": "boolean", "required": true, "colSpan": 1 },
+        { "type": "container", "name": "values[0][value_translations]", "label": "Translations", "collapsible": true, "defaultExpanded": true, "repeatable": false, "inputs": [ /* keyed fields */ ] }
+      ]
+    }
+    // …one item container per row
+  ]
+}
+```
+
+Rendering rules:
+
+- An element is a **container** iff it has `type === "container"`; otherwise it is
+  a field. Recurse into `inputs`.
+  - A **repeatable** container renders its child item-containers as removable rows
+    and offers an "add row" affordance that clones the row shape. The empty
+    (create) state already contains one template row (`name[0]`), so the structure
+    is identical between create and edit.
+  - Field `name`s are pre-bracketed (`values[0][is_shown]`,
+    `values[0][value_translations][en]`), so submitting by `name` yields a nested
+    array: `values: [ { is_shown: true, value_translations: { en: "…" } }, … ]`.
+  - **Repeatable containers can nest** — a repeatable row may hold another
+    `repeatable: true` container, so render add/remove at **each** level. The
+    product **pricing tier** uses this: `pricing_tiers[i][features][<lang>]` is a
+    repeatable list whose rows each carry one `value` field, so a feature submits
+    as `pricing_tiers[i][features][<lang>][j][value]` and yields
+    `features: { en: [ { value: "…" }, … ], … }`.
+
+### 2.5 TypeScript types (forms)
+
+```ts
+type FieldType = 'string' | 'text' | 'email' | 'number' | 'date' | 'datetime-local' | 'time'
+              | 'boolean' | 'color' | 'file' | 'textAria' | 'textEditor' | 'select' | 'map' | 'hidden';
+
+interface LatLng { lat: number; lng: number; }
+
+interface SelectOption {
+  value: string;
+  text: string;
+  value_translations?: Record<string, string> | [];
+  selectedValue?: string | null;
+}
+
+interface SelectDependency {
+  input: string;   // id of the field this select watches
+  param: string;   // query-param key to send that field's value under
+}
+
+interface AllowedValues {
+  type: 'static' | 'table';
+  options?: SelectOption[] | string;   // SelectOption[] for static, "table,col" hint for table
+  search_url?: string;
+  depends_on?: SelectDependency[] | null;  // present ⇒ cascading select (see §2.2)
+}
+
+interface DynamicField {
+  id: string;
+  name: string;
+  label: string;
+  type: FieldType;
+  value?: string | number | boolean | LatLng;   // LatLng for type: "map"
+  placeholder?: string;
+  required?: boolean;          // absent ⇒ not required
+  colSpan?: number;
+  disabled?: boolean;          // absent ⇒ editable; true ⇒ read-only (still submitted)
+  multiple?: boolean;          // selects only
+  allowedValues?: AllowedValues; // selects only
+  latField?: string;           // map only — form key to write the latitude to
+  lngField?: string;           // map only — form key to write the longitude to
+  zoom?: number;               // map only — initial zoom
+  defaultCenter?: LatLng;      // map only — center when there's no marker yet
+}
+
+interface DynamicContainer {
+  type: 'container';
+  name: string;
+  label: string | null;
+  description?: string | null;
+  collapsible: boolean;
+  defaultExpanded: boolean;
+  repeatable: boolean;
+  groupLabel?: string | null;
+  inputs: Array<DynamicField | DynamicContainer>;
+}
+
+interface DynamicForm {
+  submitLink: string;
+  redirectTo: string;
+  formMethod: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  inputs: Array<DynamicField | DynamicContainer>;
+  formTitle: string;
+  cancelButtonTitle: string | null;
+  actionButtonTitle: string | null;
+}
+```
+
+---
+
+## 3. Tables — the `DynamicTable` shape
+
+`indexTableData` returns:
+
+```jsonc
+{
+  "table_data": {
+    "columns": [ /* Column[] in display order */ ],
+    "defaultSort": { "column": "id", "direction": "asc" },
+    "perPage": 20,
+    "searchable": true,           // true if any column is searchable
+    "enableExport": true,         // show an "export to Excel" button
+    "exportUrl": "https://…/admin/coupons/export"  // where the button GETs (null when export is off)
+  }
+}
+```
+
+> When `enableExport` is true, show an export button. Clicking it should `GET` the
+> `exportUrl` (the resource's **export** endpoint, e.g. `GET /admin/coupons/export`)
+> **with the current filter/sort query params** (same shape as the index request,
+> §4) and save the returned file — the response is an `.xlsx`
+> (`Content-Type: …spreadsheetml.sheet`, `Content-Disposition: attachment`).
+> `exportUrl` is `null` whenever `enableExport` is false.
+
+> **Migration note:** `table_data` is now an **object** (`columns` + meta).
+> Previously it was a bare array of columns — read `table_data.columns` going
+> forward, and use `defaultSort` / `perPage` to seed the table's initial state.
+
+### 3.1 Column
+
+```jsonc
+{
+  "searchable": true,
+  "sortable": true,
+  "show_in_table": true,         // false ⇒ filterable but not shown as a column
+  "has_action": false,           // true ⇒ this is the row-actions column
+  "search_key": "parent_id",     // filter/sort key (OMITTED on a pure actions column)
+  "type": "select",              // filter input type (same enum as form field types)
+  "display_name": "category",    // column header
+  "display_key": "parent_name",  // which key to read the cell value from in each row
+  "display_type": "select",      // how to render the cell (defaults to type)
+  "allowedSearchMethods": ["equals"],   // operators offered in the filter UI
+  "allowed_values": { /* AllowedValues, present for select filters */ },
+  "linkAddress": "/categories/:id",     // present ⇒ render cells as links; :field tokens ⇒ that row's field (e.g. :id, :patient_id)
+  "image_key": "avatar_url",            // present ⇒ render the cell as an image from this key
+  "badge": { "background_color": "#DCFCE7", "text_color": "#166534" },  // present ⇒ badge column (display_type "badge")
+  "badge_colors": {                     // optional per-value color map (status badges)
+    "active": { "background_color": "#DCFCE7", "text_color": "#166534" },
+    "banned": { "background_color": "#FEE2E2", "text_color": "#991B1B" }
+  }
+}
+```
+
+Rendering rules:
+
+- Show a column when `show_in_table` is true. Read each row's cell from
+  `display_key` and render according to `display_type` (`boolean` → badge/check,
+  `date` → formatted date, `color` → swatch, `select` → label, `badge` → pill, etc.).
+  - `image_key` present → render the cell as an avatar/thumbnail from that row key.
+  - `display_type: "badge"` → render each cell value as a coloured pill (see
+    §3.1.1).
+  - `linkAddress` present → wrap the cell in a link, substituting every `:field`
+    token with that row's value (`:id` → the row id, `:patient_id` → the row's
+    `patient_id`, …). This lets a cell link to a **related** entity's page — e.g.
+    an appointments row whose patient name links to `/patients/:patient_id/show`.
+    Replace each `:token` with `row[token]` (URL-encoded); drop the link if a
+    referenced field is missing/empty.
+  - `has_action` column → render the row action buttons (see §3.3). It usually has
+    no `search_key`.
+  - Build the **filter UI** from `searchable` columns: offer the operators in
+    `allowedSearchMethods`, and for `type: "select"` use `allowed_values` (static
+    options or a `search_url`-backed remote select). When `allowed_values.depends_on`
+    is present, the filter is a **cascading** select — cascade it off the other
+    column's filter exactly as a form select does (§2.2): hold off querying until
+    the parent filter has a value, and re-query `search_url` with each
+    dependency's `param` when it changes.
+  - Build the **sort UI** from `sortable` columns (`search_key`).
+
+#### 3.1.1 Badge columns (`display_type: "badge"`)
+
+A badge column renders its cell value as a coloured pill. Colours come as
+`{ background_color, text_color }` hex pairs (chosen from a curated, accessible
+palette server-side):
+
+- `badge` — the column's **default** pair, always present on a badge column.
+  - `badge_colors` — an **optional** map of `cellValue → pair` for value-specific
+    colouring (e.g. a status column where `active` is green and `banned` is red).
+
+Per cell, pick the pair as: `badge_colors[cellValue]` when present, otherwise the
+column's `badge`. Apply `background_color` to the pill background and `text_color`
+to its text:
+
+```jsonc
+{
+  "search_key": "status",
+  "display_name": "Status",
+  "display_key": "status",
+  "type": "badge",
+  "display_type": "badge",
+  "badge": { "background_color": "#F3F4F6", "text_color": "#1F2937" },
+  "badge_colors": {
+    "active":  { "background_color": "#DCFCE7", "text_color": "#166534" },
+    "pending": { "background_color": "#FEF3C7", "text_color": "#92400E" },
+    "banned":  { "background_color": "#FEE2E2", "text_color": "#991B1B" }
+  }
+}
+```
+
+A badge column is still filterable/sortable like any other (it defaults to the
+`equals` filter); `badge`/`badge_colors` only affect how the cell is rendered.
+
+**Badge rendering is driven by `display_type`, not `type`.** A column may keep
+`type: "select"` (with `allowed_values`, so its filter stays a dropdown) while
+setting `display_type: "badge"` to render the cell as a pill. So a status column
+can offer the full translated status dropdown as a filter *and* show coloured
+badges in the cells:
+
+```jsonc
+{
+  "search_key": "status",
+  "type": "select",                       // filter = dropdown (uses allowed_values)
+  "display_type": "badge",                // cell  = coloured pill
+  "allowed_values": { "type": "static", "options": [ /* status options */ ] },
+  "badge_colors": {
+    "Pending":   { "background_color": "#FEF3C7", "text_color": "#92400E" },
+    "Delivered": { "background_color": "#DCFCE7", "text_color": "#166534" },
+    "Cancelled": { "background_color": "#FEE2E2", "text_color": "#991B1B" }
+  }
+}
+```
+
+Always switch the cell renderer on `display_type` (so this column renders as a
+badge) and build the filter from `type` + `allowed_values` (so it filters as a
+select). A value missing from `badge_colors` falls back to `badge`, or a neutral
+default when `badge` is absent.
+
+### 3.2 Search methods (`allowedSearchMethods`)
+
+| Method                 | Meaning            |
+|------------------------|--------------------|
+| `equals`               | exact match        |
+| `contains`             | substring          |
+| `starts_with`          | prefix             |
+| `ends_with`            | suffix             |
+| `higher_or_equal_than` | `>=`               |
+| `lower_or_equal_than`  | `<=`               |
+
+### 3.3 Row actions (`ColumnAction`)
+
+Action buttons live in each row's `actions` key (the actions column's
+`display_key`), as an array of:
+
+```jsonc
+{
+  "link": "https://api.../admin/categories/123",
+  "emitName": "deleteButtonClicked",  // present ⇒ emit this event instead of navigating
+  "iconName": "Trash2",               // Lucide icon name
+  "label": "Delete",                  // optional
+  "tailwindClasses": "text-danger"    // colour class
+}
+```
+
+If `emitName` is present (e.g. delete), emit that event and handle it (confirm +
+call `link`); otherwise treat `link` as a navigation target.
+
+### 3.4 TypeScript types (tables)
+
+```ts
+type ColumnType = FieldType | 'badge';   // tables may render cells as badges
+
+interface BadgePair {
+  background_color: string;   // hex, e.g. "#DCFCE7"
+  text_color: string;         // hex, e.g. "#166534"
+}
+
+interface TableColumn {
+  searchable: boolean;
+  sortable: boolean;
+  show_in_table: boolean;
+  has_action: boolean;
+  search_key?: string;
+  type: ColumnType;
+  display_name: string;
+  display_key: string;
+  display_type: ColumnType;
+  allowedSearchMethods: string[];
+  allowed_values?: AllowedValues;
+  linkAddress?: string;
+  image_key?: string;
+  badge?: BadgePair;                          // present ⇒ badge column; default pair
+  badge_colors?: Record<string, BadgePair>;   // optional per-value pairs (status badges)
+}
+
+interface DynamicTable {
+  columns: TableColumn[];
+  defaultSort: { column: string | null; direction: 'asc' | 'desc' };
+  perPage: number;
+  searchable: boolean;
+}
+
+interface RowAction {
+  link: string;
+  emitName?: string;
+  iconName?: string;
+  label?: string;
+  tailwindClasses?: string;
+}
+```
+
+---
+
+## 4. The filter request (what the frontend SENDS to `index`)
+
+The `index` endpoint validates and applies this payload:
+
+```jsonc
+{
+  "filters": [
+    { "column": "status",       "method": "equals",               "value": "active" },
+    { "column": "final_amount", "method": "higher_or_equal_than",  "value": 100 }
+  ],
+  "sort_column": "created_at",
+  "sort_direction": "desc",       // "asc" | "desc"
+  "per_page": 20,
+  "current_page": 1
+}
+```
+
+- `filters` may also be sent as a JSON-encoded string; the API decodes it.
+  - Only `column`s present in `table().columns` are honoured; unknown columns and
+    empty `value`s are ignored. `method` must be one of the column's
+    `allowedSearchMethods`.
+  - Seed `sort_column`/`sort_direction` from `defaultSort` and `per_page` from
+    `perPage`. The paginator uses `current_page` as its page parameter.
+
+The `index` response is a standard Laravel paginated collection (data + pagination
+meta) under the resource key (e.g. `categories`, `coupons`, `products`).
+
+---
+
+## 5. Rendering checklist
+
+**Form:**
+1. Render `formTitle`; iterate `inputs` in order.
+   2. For each element: `type === "container"` → recurse; else render the field by `type`.
+   3. Selects: resolve `allowedValues` (`static` → `options`; `table` → fetch `search_url`).
+   4. Cascading selects (`allowedValues.depends_on`): watch each `input`, defer the
+      first query until its parents have values, and on parent change reset + re-query
+      `search_url` with each dependency's `param` (§2.2).
+   5. Repeatable containers: render item-containers as rows with add/remove.
+   6. Submit `value`s by `name` to `submitLink` via `formMethod`; on success go to `redirectTo`.
+
+**Table:**
+1. Read `table_data.columns`; seed sort/paging from `defaultSort`/`perPage`.
+   2. Render columns where `show_in_table`, using `display_key` + `display_type` (+ `image_key`/`linkAddress`).
+      For `display_type: "badge"`, render the cell as a pill, picking `badge_colors[value]` or falling back to `badge` (§3.1.1).
+   3. Build filter controls from `searchable` columns (`allowedSearchMethods`, `allowed_values`);
+      cascade `allowed_values.depends_on` filters off their parent filter (§3.1).
+   4. On filter/sort/page change, POST the §4 payload to `index` and re-render rows + actions.
+
+---
+
+## 6. Detail pages — the `DynamicShow` shape
+
+A resource's `show` endpoint returns a **read-only** detail page describing
+itself: a title, top-level action buttons, and a set of **tabs**, each holding
+**sections** (key/value panels, lists, tables). It's the show-page counterpart of
+`DynamicForm`/`DynamicTable`.
+
+```jsonc
+{
+  "show": {
+    "title": "John Doe",
+    "subtitle": "Customer",          // OMITTED when null
+    "icon": "User",                  // Lucide icon name, OMITTED when null
+    "actions": [ /* ShowAction[] — page-level buttons, OMITTED when empty */ ],
+    "tabs": [ /* ShowTab[] */ ]
+  }
+}
+```
+
+> Like everywhere else in this contract, **null/empty keys are stripped** — treat
+> a missing key as its default. A page with one tab (e.g. a coupon) carries a
+> single `tabs` entry keyed `"overview"`; render it without a tab bar.
+
+### 6.1 ShowTab
+
+```jsonc
+{
+  "key": "orders",                   // stable id
+  "label": "Orders",
+  "icon": "ShoppingCart",            // OMITTED when null
+  "count": 12,                       // small count badge on the tab; OMITTED when null
+  "sections": [ /* Section[] */ ]
+}
+```
+
+### 6.2 Sections
+
+Every section is tagged with a `type` discriminator and an optional `title`/`icon`.
+Three types:
+
+**`key_value`** — a grid of labelled values (the classic "details" panel):
+
+```jsonc
+{
+  "type": "key_value",
+  "title": "Contact",
+  "icon": "User",
+  "columns": 2,                      // grid-width hint
+  "fields": [ /* ShowField[] — see §6.3 */ ]
+}
+```
+
+**`list`** — a list of cards (e.g. a customer's addresses):
+
+```jsonc
+{
+  "type": "list",
+  "title": "Addresses",
+  "icon": "MapPin",
+  "emptyText": "No addresses yet",   // show when items is empty
+  "items": [
+    {
+      "title": "Home",
+      "subtitle": "12 Main St",      // OMITTED when null
+      "icon": "Home",                // OMITTED when null
+      "fields": [ /* ShowField[] — OMITTED when empty */ ],
+      "actions": [ /* ShowAction[] — per-item buttons, OMITTED when empty */ ]
+    }
+  ]
+}
+```
+
+**`table`** — a static inline table (e.g. order line items). Unlike a
+`DynamicTable` (§3) it isn't filterable/paged — rows are embedded:
+
+```jsonc
+{
+  "type": "table",
+  "title": "Items",
+  "icon": "Package",
+  "emptyText": "No items",
+  "columns": [
+    { "key": "order_number", "label": "Order #", "type": "link", "link": "/orders/:id/show" },
+    { "key": "image_url",    "label": "Image",   "type": "image" },
+    { "key": "unit_price",   "label": "Unit price", "type": "money", "currency": "SP" },
+    { "key": "total",        "label": "Total",   "type": "money", "currency": "SP", "emitName": "priceClicked" },
+    { "key": "status",       "label": "Status",     "type": "badge",
+      "badge_colors": { "Delivered": { "background_color": "#DCFCE7", "text_color": "#166534" } } }
+  ],
+  "rows": [
+    { "id": "9f2c…", "order_number": "#ORD-1", "image_url": "https://…/p.jpg", "unit_price": 19.9, "total": 39.8, "status": "Delivered" }
+  ],
+  "actions": [ /* ShowAction[] — table-level buttons, OMITTED when empty */ ]
+}
+```
+
+Each row is an object keyed by column `key`; render the cell by the column's
+`type`. Rules:
+
+- **`badge` column** → colour the cell from `badge_colors[cellValue]` (same rule
+  as §3.1.1).
+- **`link` column** → `link` is a URL **template**; wrap the cell in an anchor,
+  substituting `:id` with the row's `id` (exactly like a table's `linkAddress`,
+  §3.1). So a `link` column needs each row to carry an `id`.
+- **`money` column** → format the amount and append the column's `currency`
+  (e.g. `"39.80 SP"`), exactly like a `money` field (§6.3). `currency` is a
+  string on the column, not the row.
+- **`image` column** → the cell value is an image URL; render it as a thumbnail
+  (same as an `image` field, §6.3).
+- **`emitName` (on any column)** → the cell is **interactive**: on tap, emit the
+  event named `emitName` with the row's **raw value** for this column `key` as
+  the payload (e.g. `emit("priceClicked", row.total)`) — instead of, or in
+  addition to, rendering it. The frontend handles the event (open a modal, edit
+  inline, …). Columns without `emitName` are display-only.
+- Rows may carry extra keys (e.g. `id`) not listed in `columns` — they're not
+  rendered as cells; use them for the `link` substitution / navigation.
+
+### 6.3 ShowField (a labelled value)
+
+```jsonc
+{
+  "label": "Email",
+  "value": "john@x.com",
+  "type": "email",                   // render type, see table below
+  "icon": "Mail",                    // OMITTED when null
+  "badge": { "background_color": "#DCFCE7", "text_color": "#166534" }, // when type = badge
+  "href": "https://…",               // when type = link
+  "currency": "SP",                  // when type = money — append to the formatted amount
+  "colSpan": 1
+}
+```
+
+| `type`     | Render as                                            |
+|------------|------------------------------------------------------|
+| `text`     | plain text                                           |
+| `number`   | number                                               |
+| `money`    | formatted amount with the `currency` appended (e.g. `19.90 SP`) |
+| `boolean`  | **localized** yes/no · check/cross (`value` is a real bool — render the label with your i18n yes/no, never a hard-coded "Yes"/"No") |
+| `date`     | formatted date                                       |
+| `datetime` | formatted date + time                                |
+| `badge`    | coloured pill using `badge` (`background_color`/`text_color`) |
+| `link`     | anchor to `href`, showing `value`                    |
+| `image`    | image/thumbnail from the `value` URL                 |
+| `email`    | `mailto:` link                                       |
+| `phone`    | `tel:` link                                          |
+| `color`    | colour swatch from the `value` hex                   |
+| `tags`     | `value` is a string array → render as chips          |
+| `html`     | render `value` as trusted HTML                       |
+| `map`      | read-only map pin; `value` is `{ lat, lng }` (null ⇒ hide the map) |
+
+> **`map`** (read-only) is the show-page counterpart of the `map` form field
+> (§2.3): render a small non-editable map centered on `value.lat`/`value.lng`
+> with a marker. Used for the order delivery location and the driver's last
+> known position.
+
+### 6.4 ShowAction (a button)
+
+Same semantics as a table row action (§3.3): **emit** an event or **link** to a
+URL. Used at the page top, on a list item, or on a table.
+
+```jsonc
+{
+  "label": "Delete",
+  "icon": "Trash2",                  // OMITTED when null
+  "emitName": "deleteButtonClicked", // present ⇒ emit this event (confirm, call, refresh)
+  "link": "https://…",               // present ⇒ navigate / call
+  "method": "POST",                  // optional HTTP method for a link call
+  "tailwindClasses": "text-danger"   // colour class
+}
+```
+
+If `emitName` is present, emit it and handle it on the frontend; otherwise treat
+`link` as the target (using `method` when given).
+
+> **Actions that open a form.** A `link` (with no `method`, or `GET`) pointing at
+> a `…/form` endpoint returns `{ data: DynamicForm }` rather than a page — open
+> that form in a **modal** and submit it to the form's own `submitLink`. This is
+> how the order page's **Assign driver** (`…/assign-driver/form`) and **Change
+> status** (`…/status/form`) buttons work: tap → fetch the form → show modal →
+> submit → refresh. A `link` with `method: POST` (e.g. **Accept**/**Reject**) is
+> instead called directly, no form.
+
+### 6.5 TypeScript types (show)
+
+```ts
+type ShowFieldType = 'text' | 'number' | 'money' | 'boolean' | 'date' | 'datetime'
+                   | 'badge' | 'link' | 'image' | 'email' | 'phone' | 'color' | 'tags' | 'html' | 'map';
+
+interface ShowField {
+  label: string;
+  value?: unknown;
+  type: ShowFieldType;
+  icon?: string;            // Lucide name
+  badge?: BadgePair;        // when type = 'badge' (see §3.4)
+  href?: string;            // when type = 'link'
+  currency?: string;        // when type = 'money' — append to the formatted amount
+  colSpan?: number;
+}
+
+interface ShowAction {
+  label: string;
+  icon?: string;
+  emitName?: string;        // present ⇒ emit; else use link
+  link?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  tailwindClasses?: string;
+}
+
+interface ShowColumn {
+  key: string; label: string; type: ShowFieldType;
+  link?: string;                        // ':id' URL template for type 'link' (substitute row.id)
+  badge_colors?: Record<string, BadgePair>;
+  currency?: string;                    // for type 'money' — append to the formatted amount
+  emitName?: string;                    // if present, tapping the cell emits this event with the row's raw value for `key`
+}
+
+type ShowSection =
+  | { type: 'key_value'; title?: string; icon?: string; columns: number; fields: ShowField[] }
+  | { type: 'list';  title?: string; icon?: string; emptyText?: string;
+      items: Array<{ title?: string; subtitle?: string; icon?: string; fields?: ShowField[]; actions?: ShowAction[] }> }
+  | { type: 'table'; title?: string; icon?: string; emptyText?: string;
+      columns: ShowColumn[]; rows: Array<Record<string, unknown>>; actions?: ShowAction[] };
+
+interface ShowTab { key: string; label: string; icon?: string; count?: number; sections: ShowSection[]; }
+
+interface DynamicShow { title: string; subtitle?: string; icon?: string; actions?: ShowAction[]; tabs: ShowTab[]; }
+```
+
+### 6.6 Rendering checklist (show)
+
+1. Render `title`/`subtitle`/`icon` and the page `actions` (§6.4).
+2. Render the `tabs` bar (skip it when there's a single tab); show each tab's
+   `label`/`icon` and its `count` badge when present.
+3. For the active tab, render each section by `type`:
+   - `key_value` → a `columns`-wide grid of `fields`; render each field by its
+     `type` (§6.3), with its `icon`.
+   - `list` → cards from `items` (title/subtitle/icon, inner `fields`, per-item
+     `actions`); show `emptyText` when empty.
+   - `table` → `columns` + `rows`; render each cell by the column `type` (badge
+     from `badge_colors`, `money` with the column `currency`, `image` as a
+     thumbnail); when a column has `emitName`, make its cell tap emit that event
+     with the row's raw value; show `emptyText` when no rows; render table
+     `actions`.
+4. Wire every `ShowAction`: `emitName` ⇒ emit + handle (confirm/call/refresh);
+   else navigate/call `link` (with `method`).
+
+---
+
+## 7. Tabbed forms — the `TabbedForm` shape
+
+Some `…/form` endpoints return a **tabbed form** instead of a single
+`DynamicForm`: a title and a set of **tabs**, where **each tab carries its own
+independent `DynamicForm`** (its own `submitLink`, `formMethod` and `inputs`).
+It's the editable counterpart of `DynamicShow` (§6) — same tab structure, but the
+tab bodies are forms rather than read-only sections.
+
+A tabbed form is returned under the same `data` key as a plain form, so detect
+the shape: **`data.tabs` present ⇒ `TabbedForm`; otherwise it's a `DynamicForm`
+(§2).**
+
+Example — the doctor "edit patient" page (`GET /doctor/patients/:id/form`): a
+**Public data** tab (PUT the patient) and a **Records** tab (POST a new treatment
+record for that patient):
+
+```jsonc
+{
+  "data": {
+    "title": "Aziz Mel",
+    "subtitle": "Edit patient",       // OMITTED when null
+    "icon": "User",                   // Lucide icon name, OMITTED when null
+    "tabs": [
+      {
+        "key": "public",
+        "label": "Public data",
+        "icon": "IdCard",             // OMITTED when null
+        "form": { /* a full DynamicForm — §2 (submitLink PUT …/patients/:id, inputs, …) */ }
+      },
+      {
+        "key": "records",
+        "label": "Treatment records",
+        "icon": "FileText",
+        "count": 3,                   // small count badge on the tab; OMITTED when null
+        "form": { /* a full DynamicForm — §2 (submitLink POST …/records) */ }
+      }
+    ]
+  }
+}
+```
+
+> Same stripping rule as everywhere else — `subtitle`, `icon` and `count` are
+> omitted when null. Each tab's `form` is a normal `DynamicForm`, so its own
+> `cancelButtonTitle`/`actionButtonTitle` may still be `null` (§2).
+
+### 7.1 FormTab
+
+```jsonc
+{
+  "key": "records",                  // stable id
+  "label": "Treatment records",
+  "icon": "FileText",                // OMITTED when null
+  "count": 3,                        // count badge on the tab header; OMITTED when null
+  "form": { /* DynamicForm — §2 */ }
+}
+```
+
+Each tab's `form` is a **complete, standalone `DynamicForm`**: render it exactly
+as §2 (selects, containers, validation, …) and submit it on its own to its own
+`submitLink`/`formMethod`, navigating to its own `redirectTo` on success. Tabs are
+**independent** — submitting one does not touch the others.
+
+### 7.2 TypeScript types (tabbed form)
+
+```ts
+interface FormTab {
+  key: string;
+  label: string;
+  icon?: string;        // Lucide name
+  count?: number;       // tab-header badge
+  form: DynamicForm;    // §2.5
+}
+
+interface TabbedForm {
+  title: string;
+  subtitle?: string;
+  icon?: string;        // Lucide name
+  tabs: FormTab[];
+}
+```
+
+### 7.3 Rendering checklist (tabbed form)
+
+1. Under `data`: if `tabs` is present render a `TabbedForm`, else a `DynamicForm` (§2).
+2. Render `title`/`subtitle`/`icon` and the tab bar — each tab's `label`/`icon` and
+   its `count` badge when present.
+3. For the active tab, render `tab.form` as a normal form (§2 + the form checklist
+   in §5): its own fields, submit, validation and `redirectTo`.
