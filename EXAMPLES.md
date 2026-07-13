@@ -683,12 +683,18 @@ Modifiers: `->value()` `->required(bool)` `->optional()` `->placeholder()`
 `SelectInput`: `->staticOptions([SelectInputValue,…])` `->fromTable($url,$opts)`
 `->options(AllowedValuesSelectInput)` `->dependsOn($inputId,$param)` `->multiple()`.
 
+`OrderableListInput`: `->fromModels($models, label:, description:, image:)` /
+`->items([...])` — a drag-sortable list that submits `[{id, index}]` (§8.5).
+
 ### 8.2 Table columns — `TableColumn::`
 
 `text` `number` `boolean` `date` `select($k,$allowed,$label)`
 `badge($k,$label,$color)` `actions()`. Modifiers: `->displayName()`
 `->displayKey()` `->image($k)` `->link($url)` `->badgeColors($map)`
 `->notSortable()` `->notSearchable()` `->hideFromTable()` `->searchMethods([])`.
+
+Cards slots (§8.6): `->cardTitle()` `->cardSubtitle()` `->cardImage()` `->cardBadge()`
+`->cardBody()` `->cardFooter()` `->hideFromCard()`.
 
 Row actions — `ColumnAction::` `showAction($id,$name)` `editAction($id,$name)`
 `deleteAction($id,$name,$domain)` `linkAction()` `generateActions($id,$name,$del,$edit,$view)`.
@@ -708,7 +714,160 @@ Row actions — `ColumnAction::` `showAction($id,$name)` `editAction($id,$name)`
 | `ShowFieldType` | text, number, money, boolean, date, datetime, badge, link, image, email, phone, color, tags, html, map |
 | `BadgeColor` | gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, blue, indigo, violet, purple, pink, rose |
 | `TailwindClasses` | `TextPrimary` `TextSuccess` `TextDanger` `TextWarning` … (semantic text/fill colours) |
+| `CardSlot` | `Title` `Subtitle` `Image` `Badge` `Body` `Footer` `Hidden` |
 | `LucideIcons` | 1500+ Lucide icon cases (e.g. `LucideIcons::UserRound`) |
+
+### 8.5 Recipe — a drag-sortable list (`OrderableListInput`)
+
+The user arranges rows; the field submits the **order**, as `[{id, index}]`.
+
+```php
+// Repository — build the form
+public function getReorderForm(): DynamicForm
+{
+    return DynamicForm::make(
+            submitLink: route('admin.categories.reorder'),
+            redirectTo: '/categories',
+        )
+        ->title(__('Category order'))
+        ->add(
+            OrderableListInput::make('order', __('Drag to reorder'))
+                ->fromModels(
+                    Category::orderBy('position')->withCount('products')->get(),
+                    label: 'name',
+                    description: 'products_count',
+                ),
+        );
+}
+
+// FormRequest — rules come straight from the form (one source of truth)
+public function rules(): array
+{
+    return app(CategoryRepository::class)->getReorderForm()->validationRules();
+}
+
+// Controller — persisting is a loop
+public function reorder(ReorderCategoryRequest $request)
+{
+    foreach ($request->validated()['order'] as $row) {
+        Category::whereKey($row['id'])->update(['position' => $row['index']]);
+    }
+
+    return $this->jsonResponse(['message' => __('Saved')]);
+}
+```
+
+The rules the form derives are `order` → `array`, `order.*.id` → `Rule::in(<the ids it
+offered>)`, `order.*.index` → `integer|min:0`. That `Rule::in` is the point: without it a
+client could post any id at all and the loop above would write a position onto a row it
+was never allowed to touch.
+
+### 8.6 Recipe — the same table, as cards
+
+No second schema, no second endpoint, no second controller method. Annotate the columns
+you already have and flip one flag:
+
+```php
+public static function table(string $guard = 'admin'): DynamicTable
+{
+    return DynamicTable::make()
+        ->add(TableColumn::text('name')->cardTitle()->link('/products/:id'))
+        ->add(TableColumn::text('sku')->cardSubtitle())
+        ->add(TableColumn::text('image_url')->image('image_url')->cardImage())
+        ->add(TableColumn::badge('status')->badgeColors([
+            'active' => BadgeColor::Green, 'draft' => BadgeColor::Gray,
+        ])->cardBadge())
+        ->add(TableColumn::number('price')->cardBody())
+        ->add(TableColumn::number('stock'))                      // un-slotted ⇒ card body
+        ->add(TableColumn::date('created_at')->hideFromCard())   // table only
+        ->add(TableColumn::actions('actions'))                   // ⇒ card footer
+        ->enableCards()
+        ->exportUrl(route('admin.products.export'));
+}
+```
+
+Filters, sorting, pagination, export and row actions keep working, because the cards read
+the same `table_data` and the same rows. The frontend just swaps `<BaseTable>` for
+`<DynamicCardGrid>`.
+
+### 8.7 Recipe — a category tree (nested, drag-to-reorder)
+
+The rows stay **flat**. `parent_id` is the only requirement; the frontend nests them.
+
+```php
+// Model
+class Category extends SearchableModel
+{
+    public static function table(string $guard = 'admin'): DynamicTable { /* … as usual … */ }
+
+    // Concrete on the base class (returns null) — only hierarchical models override it.
+    public static function tree(string $guard = 'admin'): ?DynamicTree
+    {
+        return DynamicTree::make()
+            ->add(TableColumn::text('name'))
+            ->add(TableColumn::badge('status')->badgeColors([
+                'active' => BadgeColor::Green, 'hidden' => BadgeColor::Gray,
+            ]))
+            ->add(TableColumn::actions('actions'))    // delete is handled by the library
+            ->parentKey('parent_id')
+            ->expandDepth(1)                          // -1 to open everything
+            ->searchable()
+            ->reorderable(route('admin.categories.move'), 'position');
+    }
+}
+```
+
+```php
+// Routes
+Route::get('categories/tree-data', [CategoryController::class, 'indexTreeData']);
+Route::post('categories/move',     [CategoryController::class, 'move']);
+
+// Controller
+public function indexTreeData()
+{
+    return $this->jsonResponse(['tree_data' => Category::tree()]);
+}
+
+public function index()   // the SAME index the table uses — just unpaginated for a tree
+{
+    $filters = request()->validate(Category::getTreeFilterRequestRules());
+    $rows = Category::prepareTreeQuery(Category::withCount('products'), $filters);
+
+    return $this->jsonResponse(['categories' => IndexCategoryResource::collection($rows)->resource]);
+}
+
+public function move()
+{
+    Category::moveTreeNode(request()->validate(Category::getTreeMoveRequestRules()));
+
+    return $this->jsonResponse(['message' => __('Moved')]);
+}
+```
+
+The `IndexCategoryResource` **must expose `parent_id`** (and `position`, if reorderable)
+— that is the only thing that makes the flat list nestable:
+
+```php
+public function toArray($request): array
+{
+    return [
+        'id'        => $this->id,
+        'parent_id' => $this->parent_id,   // ← the tree is built from this
+        'position'  => $this->position,
+        'name'      => $this->name,
+        'status'    => $this->status,
+        'actions'   => ColumnAction::generateActions($this->id, 'category'),
+    ];
+}
+```
+
+Serve it **unpaginated** (`prepareTreeQuery` does). A paginated tree silently re-roots
+every child whose parent landed on another page, so the hierarchy it draws is a lie.
+
+`moveTreeNode()` applies the `{id, parent_id, position}` the tree POSTs: it re-parents the
+node and rewrites its new siblings' positions in a transaction, and rejects (`422`) a move
+that would put a node inside its own subtree — which would detach that branch from every
+root and make the whole subtree disappear.
 
 ---
 

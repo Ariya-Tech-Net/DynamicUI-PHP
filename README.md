@@ -35,8 +35,10 @@ app/DynamicUI/
 ├── Concerns/
 │   └── SerializesToJson.php       # toArray() ⇒ JsonSerializable + toJson(), shared by every DTO
 ├── enums/
-│   ├── DynamicInputTypes.php      # string|email|file|textAria|textEditor|number|color|text|boolean|select|date|datetime-local|time|badge
-│   ├── ShowFieldType.php          # text|number|money|boolean|date|datetime|badge|link|image|email|phone|color|tags|html (show fields)
+│   ├── DynamicInputTypes.php      # string|email|file|textAria|textEditor|number|color|text|boolean|select|date|datetime-local|time|badge|map
+│   │                              #   |orderable_list|rating|tags|range|signature|hidden  + toggle (a CELL renderer only)
+│   ├── CardSlot.php               # title|subtitle|image|badge|body|footer|hidden — where a column lands on a card
+│   ├── ShowFieldType.php          # text|number|money|boolean|date|datetime|badge|link|image|email|phone|color|tags|rating|html|map (show fields)
 │   ├── BadgeColor.php             # background/text colour pairs for badges (tables & show)
 │   ├── FormMethods.php            # Get|Post|Put|Delete
 │   ├── LucideIcons.php            # icon names for actions
@@ -51,13 +53,21 @@ app/DynamicUI/
 │   │   ├── SelectInputValue.php       # one option in a select
 │   │   └── Inputs/
 │   │       ├── DynamicInput.php       # a single field (base, with type factories)
-│   │       └── SelectInput.php        # a select field (extends DynamicInput)
+│   │       ├── SelectInput.php        # a select field (extends DynamicInput)
+│   │       ├── MapInput.php           # one map widget → submits latField/lngField
+│   │       ├── OrderableListInput.php # drag-sortable list → submits [{id, index}]
+│   │       ├── RatingInput.php        # star rating → submits a number
+│   │       ├── TagsInput.php          # free-text chips → submits string[]
+│   │       ├── RangeInput.php         # slider → submits a number
+│   │       └── SignatureInput.php     # signature pad → submits a base64 PNG data URL
 │   ├── Table/
 │   │   ├── DynamicTable.php           # the whole table: columns + meta (default sort, page size)
 │   │   ├── TableColumn.php            # one column (with type factories)
 │   │   ├── ColumnAction.php           # row buttons (edit / show / delete)
 │   │   ├── TableFilter.php            # search/sort/paginate engine + filter validation rules
 │   │   └── AllowedValuesSelectInput.php # option source for selects (shared by forms & tables)
+│   ├── Tree/
+│   │   └── DynamicTree.php            # hierarchical view (flat rows + parent_id; the frontend nests them)
 │   └── Show/
 │       ├── DynamicShow.php            # the whole detail page (header + actions + tabs/sections)
 │       ├── ShowTab.php                # one tab
@@ -158,6 +168,75 @@ inherited from `DynamicInput`.
 
 > **Note:** `multiple` and `allowedValues` live **only** on `SelectInput`. A plain
 > `DynamicInput` never carries options.
+
+### `OrderableListInput` — a drag-sortable list
+
+The backend sends the **items**; the field submits the **order**.
+
+```php
+OrderableListInput::make('order', 'Category order')
+    ->fromModels(Category::orderBy('position')->get(), label: 'name', description: 'products_count');
+```
+
+Submitted payload — an array of `{ id, index }`, index 0-based, in the arranged order:
+
+```jsonc
+{ "order": [ {"id": 7, "index": 0}, {"id": 3, "index": 1}, {"id": 9, "index": 2} ] }
+```
+
+Persisting it is a loop:
+
+```php
+foreach ($request->validated()['order'] as $row) {
+    Category::whereKey($row['id'])->update(['position' => $row['index']]);
+}
+```
+
+The index is sent **explicitly** rather than implied by array position: array order
+survives neither a PHP associative array nor a queue round-trip reliably, and a sort
+column is not where you want to find that out. `$row['index']` always means what it says.
+
+`validationRules()` constrains the submitted ids with `Rule::in` to the items it
+actually offered — without that, a client could post **any** id and the loop above would
+happily write a position onto a row it was never allowed to touch.
+
+Use `->items([...])` directly when the rows aren't models (`id`, `label`, and optional
+`description` / `image`).
+
+### `RatingInput` / `TagsInput` / `RangeInput` / `SignatureInput`
+
+```php
+RatingInput::make('score', 'Rating')->max(5)->allowHalf();        // submits a number
+TagsInput::make('tags', 'Tags')->suggestions(['php','vue'])->maxTags(5);  // submits string[]
+RangeInput::make('discount', 'Discount')->range(0, 100)->step(5)->unit('%'); // submits a number
+SignatureInput::make('signature', 'Sign here')->height(200);      // submits a base64 PNG data URL
+```
+
+Each derives its own rules, and each bound is enforced **server-side as well as in the
+widget** — the widget only shapes what a user can *do*, while the request body is just
+JSON a client can post anything into:
+
+- **rating** → `numeric|min:0|max:<max>` (+ `integer` unless `allowHalf`). The stars only
+  offer 1..max, but nothing stops a client posting `999`, which then renders as 999 stars.
+- **tags** → `array` + a **per-element** `string|max:<maxLength>`. Without the element
+  rule a client can post a 10MB string straight into the column.
+- **range** → `numeric|min|max`. The slider can't produce an out-of-range value; the
+  request can.
+- **signature** → a plain `string`. Deliberately *not* an image rule: on edit the field
+  submits the **stored URL** (unchanged), and only a re-signed pad sends a `data:` URL.
+  That prefix is how you tell the two apart:
+
+  ```php
+  if (Str::startsWith($signature, 'data:image/')) {   // re-signed
+      $binary = base64_decode(Str::after($signature, 'base64,'));
+      Storage::disk('public')->put($path = "signatures/{$id}.png", $binary);
+      $model->update(['signature_url' => Storage::url($path)]);
+  }
+  // else: untouched — nothing to write.
+  ```
+
+`TagsInput` is for values the user **invents**. When the options are known, use
+`SelectInput::multiple()`.
 
 ### `SelectInputValue` — one option
 
@@ -614,6 +693,123 @@ public function indexTableData()
 | `HigherOrEqualThan` | `higher_or_equal_than` | `>=`         |
 | `LowerOrEqualThan`  | `lower_or_equal_than`  | `<=`         |
 
+### Rating & toggle cells
+
+```php
+TableColumn::rating('score', 'Rating', max: 5);   // 3 of 5 ⇒ 3 gold stars, 2 gray
+TableColumn::toggle('is_active', 'Active', link: '/admin/users/:id/toggle');
+```
+
+Both change only the **renderer**, never `type` — so a rating column still filters and
+sorts as a number, and a toggle keeps its Yes/No filter dropdown.
+
+The toggle is interactive. Given a `link`, the cell POSTs `{ value: <new> }` there itself
+(`:id` substituted from the row), so it persists with no host wiring — the same deal the
+delete action gets. Without a link it emits `toggleChanged` for the host to handle. The
+flip is optimistic and **reverted if the request fails**, because a switch that stays
+flipped after a failure tells the user their change saved when it didn't.
+
+Because all three views share one cell renderer, these work identically in a table row,
+a card and a tree node.
+
+## 2.4 Cards view — the same table, re-slotted
+
+A cards view is **not a second schema and not a second endpoint**. It renders the same
+`table()` and the same rows; the columns just land in card slots instead of cells. So
+filtering, sorting, pagination, export and row actions keep working untouched, and the
+frontend can toggle table ⇄ cards with no backend change.
+
+```php
+return DynamicTable::make()
+    ->add(TableColumn::text('name')->cardTitle()->link('/products/:id'))  // links ⇒ whole card is clickable
+    ->add(TableColumn::text('sku')->cardSubtitle())
+    ->add(TableColumn::text('image_url')->image('image_url')->cardImage())
+    ->add(TableColumn::badge('status')->badgeColors([...])->cardBadge())
+    ->add(TableColumn::number('price')->cardBody())
+    ->add(TableColumn::number('stock'))                    // no slot ⇒ card body anyway
+    ->add(TableColumn::date('created_at')->hideFromCard()) // in the table, not on cards
+    ->add(TableColumn::actions('actions'))                 // ⇒ the card footer
+    ->enableCards();                                       // advertise the cards view
+```
+
+| Method | Slot |
+|---|---|
+| `cardTitle()` | The heading. With `link()`, the whole card becomes clickable. |
+| `cardSubtitle()` | Muted second line. |
+| `cardImage()` | The hero image — reads `image()`'s key, else the column's value. |
+| `cardBadge()` | A pill in the corner (pair with `badge()` / `badgeColors()`). |
+| `cardBody()` | A labelled field in the body — **the default for un-slotted columns**. |
+| `cardFooter()` | A muted line in the footer, beside the actions. |
+| `hideFromCard()` | In the table, never on a card. |
+
+None of these touch `type`, `searchable` or `sortable`, so a column keeps its filter
+dropdown and its sort button. And because an un-slotted column still renders, an
+existing table produces usable cards with **no** card metadata at all — declaring slots
+just makes it look deliberate.
+
+## 2.5 Tree view — hierarchies (categories, menus)
+
+`DynamicTree` is the tree counterpart of `DynamicTable`, and the rows stay **flat**:
+the backend returns the same row list the index endpoint already returns, each carrying
+a parent key, and the frontend nests them. No recursive Resource, no eager-load ladder,
+no recursive CTE — the existing endpoint, Resource, filters and sorting all keep working.
+
+The trade is explicit: the whole tree loads at once, so serve it **unpaginated**
+(`prepareTreeQuery()` does exactly that). Right for categories; wrong for 100k nodes.
+
+`tree()` is **concrete** on `SearchableModel` and returns `null` by default — making it
+abstract would break every existing model on upgrade. Only hierarchical models override it:
+
+```php
+class Category extends SearchableModel
+{
+    public static function tree(string $guard = 'admin'): ?DynamicTree
+    {
+        return DynamicTree::make()
+            ->add(TableColumn::text('name'))
+            ->add(TableColumn::badge('status')->badgeColors([...]))
+            ->add(TableColumn::actions('actions'))       // node buttons; delete is handled for you
+            ->parentKey('parent_id')                      // null/absent ⇒ a root node
+            ->expandDepth(1)                              // 0 = collapsed, -1 = expand all
+            ->reorderable(route('admin.categories.move'), 'position');
+    }
+}
+```
+
+Nodes render their columns with the **same `display_type` dispatch a table row uses**,
+so a node can carry badges, links, booleans and an actions column.
+
+The controller:
+
+```php
+public function indexTreeData()
+{
+    return $this->jsonResponse(['tree_data' => Category::tree()]);
+}
+
+public function index()   // the SAME endpoint the table uses
+{
+    $filters = request()->validate(Category::getTreeFilterRequestRules());
+    $rows = Category::prepareTreeQuery(Category::query(), $filters);   // never paginated
+    return $this->jsonResponse(['categories' => IndexCategoryResource::collection($rows)->resource]);
+}
+
+public function move()    // only when reorderable()
+{
+    Category::moveTreeNode(request()->validate(Category::getTreeMoveRequestRules()));
+    return $this->jsonResponse(['message' => __('Moved')]);
+}
+```
+
+`moveTreeNode()` takes the `{ id, parent_id, position }` the tree POSTs, re-parents the
+node and rewrites its new siblings' positions in a transaction (a whole-list rewrite, so
+it self-heals gaps and duplicate positions rather than trusting a +1/-1 shift).
+
+It **re-checks the cycle server-side** and throws `422`. The UI already refuses to drop
+a node into its own subtree, but this endpoint is reachable without the UI — and a node
+made its own ancestor detaches that whole branch from every root, so the subtree just
+vanishes from the tree with no error raised anywhere.
+
 ---
 
 # Part 3 — Dynamic Show (detail pages)
@@ -827,6 +1023,12 @@ public function getDynamicShow($id): DynamicShow
   `ShowField::badge()`.
 - **`FormMethods`** — `Get` `Post` `Put` `Delete`; the verb a `DynamicForm` (or a
   `link` `ShowAction`/`ColumnAction`) submits with.
+- **`ShowFieldType`** also gains **`Rating`** (gold stars out of `max`), and
+  **`DynamicInputTypes`** gains `Rating` `Tags` `Range` `Signature` `OrderableList`
+  (form inputs) plus `Toggle` (a cell renderer only).
+- **`CardSlot`** — `Title` `Subtitle` `Image` `Badge` `Body` `Footer` `Hidden`; where a
+  `TableColumn` lands when the table is rendered as cards (§2.4). An un-slotted column
+  falls into `Body`, so cards work with no annotation at all.
 - **`LucideIcons` / `TailwindClasses`** — icon names / colour classes for
   `ColumnAction` and `ShowAction` (and section/field/tab icons).
 
@@ -843,14 +1045,21 @@ public function getDynamicShow($id): DynamicShow
 | Group fields / add-many rows / translations   | `DynamicInputContainer::repeatableWithNested()` |
 | The whole create/edit form                    | `DynamicForm::make()->add(...)` |
 | Several forms in tabs (one screen)            | `TabbedForm::make()->tab(FormTab::make($key, $label, $form))` |
+| A drag-sortable list (submits `id` + `index`) | `OrderableListInput::make()->fromModels(...)` |
+| A star rating / free-text chips / a slider / a signature | `RatingInput::` / `TagsInput::` / `RangeInput::` / `SignatureInput::` |
+| Stars in a table cell (3 gold, 2 gray)        | `TableColumn::rating('score', max: 5)` |
+| A flippable switch in a table cell            | `TableColumn::toggle('is_active', link: '/admin/users/:id/toggle')` |
 | A searchable/sortable index table             | extend `SearchableModel`, implement `table()` |
 | One table column                              | `TableColumn::text()` / `::select()` / `::badge()` / `::actions()` |
 | A coloured status pill column                  | `TableColumn::badge('status', color: BadgeColor::Green)->badgeColors([...])` |
 | Edit/show/delete row buttons                  | `ColumnAction::generateActions()` |
+| The same table rendered as **cards**          | `->enableCards()` + `TableColumn::…->cardTitle()` / `->cardImage()` / … |
+| A **tree** (categories, menus)                | override `tree()` → `DynamicTree::make()->parentKey('parent_id')` |
+| Drag to re-order / re-parent tree nodes       | `DynamicTree::…->reorderable($url, 'position')` + `Model::moveTreeNode()` |
 | The whole read-only detail page               | `DynamicShow::make()->tab(...)` / `->section(...)` |
 | A tab on a detail page                        | `ShowTab::make($key, $label, $icon, $count)` |
 | A labelled value / a card list / a mini table | `KeyValueSection` / `ListSection` + `ListItem` / `TableSection` |
-| One value on a detail page                     | `ShowField::text()` / `::money()` / `::badge()` / … |
+| One value on a detail page                     | `ShowField::text()` / `::money()` / `::badge()` / `::rating()` / … |
 | A button on a detail page/card/table          | `ShowAction::link()` / `ShowAction::emit()` |
 
 ---

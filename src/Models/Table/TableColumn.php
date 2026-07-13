@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI\Models\Table;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\BadgeColor;
+use AriyaTech\DynamicUI\enums\CardSlot;
 use AriyaTech\DynamicUI\enums\DynamicInputTypes;
 use AriyaTech\DynamicUI\Models\SearchableModel;
 use Illuminate\Contracts\Support\Arrayable;
@@ -40,6 +41,16 @@ class TableColumn implements Arrayable
 
     /** Per-value badge color pairs (e.g. status value => color pair). */
     public ?array $badge_colors = null;
+
+    /**
+     * Cards view only: which slot of the card this column renders into. Null ⇒ the
+     * frontend drops it into the card body as a labelled field, so a table needs no
+     * card metadata at all to render as cards. {@see CardSlot}
+     */
+    public ?CardSlot $card_slot = null;
+
+    /** Star count when display_type is Rating. */
+    public ?int $max = null;
 
     private ?string $linkAddress;
 
@@ -170,6 +181,44 @@ class TableColumn implements Arrayable
         return $column;
     }
 
+    /**
+     * A star-rating cell — `$max` stars, filled to the row's value. 3 of 5 renders as
+     * three gold stars and two gray. Read-only; the value still filters/sorts as a
+     * number, so `type` stays Number and only the RENDERER changes.
+     */
+    public static function rating(string $search_key, ?string $display_name = null, int $max = 5) : self
+    {
+        $column = new self(search_key: $search_key, display_name: $display_name, type: DynamicInputTypes::Number);
+        $column->display_type = DynamicInputTypes::Rating;
+        $column->max = $max;
+
+        return $column;
+    }
+
+    /**
+     * A switch cell — the same boolean a `boolean` column shows as a Yes/No pill, but
+     * flippable in place.
+     *
+     * Give it a `->link()` and the cell POSTs `{ value: <new> }` there itself (the
+     * `:id` token is substituted from the row), so the toggle persists with no host
+     * wiring — the same deal the delete action gets. Without a link it emits
+     * `toggleChanged` and the host saves it.
+     *
+     * `type` stays Boolean, so the column keeps its Yes/No filter dropdown.
+     */
+    public static function toggle(string $search_key, ?string $display_name = null, ?string $link = null) : self
+    {
+        $column = new self(search_key: $search_key, display_name: $display_name, type: DynamicInputTypes::Boolean);
+        $column->display_type = DynamicInputTypes::Toggle;
+
+        if ($link)
+        {
+            $column->link($link);
+        }
+
+        return $column;
+    }
+
     /** The trailing row-actions column (edit / show / delete buttons). */
     public static function actions(?string $display_key = 'actions', ?string $display_name = null) : self
     {
@@ -238,6 +287,65 @@ class TableColumn implements Arrayable
         $this->badge_colors = array_map(static fn (BadgeColor $color) => $color->toArray(), $map);
 
         return $this;
+    }
+
+    // ---------------------------------------------------------------------
+    // Cards view — where this column lands when the SAME table is rendered as
+    // cards (DynamicTable::enableCards()). Purely presentational: none of these
+    // touch `type`, `searchable` or `sortable`, so the column keeps its filter
+    // dropdown and its sort button in the table view.
+    // ---------------------------------------------------------------------
+
+    public function cardSlot(?CardSlot $slot) : self
+    {
+        $this->card_slot = $slot;
+
+        return $this;
+    }
+
+    /** The card heading. Chain ->link() and the whole card becomes clickable. */
+    public function cardTitle() : self
+    {
+        return $this->cardSlot(CardSlot::Title);
+    }
+
+    /** A muted second line under the title. */
+    public function cardSubtitle() : self
+    {
+        return $this->cardSlot(CardSlot::Subtitle);
+    }
+
+    /**
+     * The card's hero image. Reads the column's image() key when set, else its own
+     * value — so ->image('thumb_url')->cardImage() and a bare url column both work.
+     */
+    public function cardImage() : self
+    {
+        return $this->cardSlot(CardSlot::Image);
+    }
+
+    /** A pill in the card's top corner. Pair with badge()/badgeColors(). */
+    public function cardBadge() : self
+    {
+        return $this->cardSlot(CardSlot::Badge);
+    }
+
+    /** A labelled field in the card body — the default for un-slotted columns. */
+    public function cardBody() : self
+    {
+        return $this->cardSlot(CardSlot::Body);
+    }
+
+    /** A muted line in the card footer, beside the actions. */
+    public function cardFooter() : self
+    {
+        return $this->cardSlot(CardSlot::Footer);
+    }
+
+    /** Keep the column in the table, but never show it on a card. */
+    public function hideFromCard() : self
+    {
+        return $this->cardSlot(CardSlot::Hidden);
     }
 
     public function notSearchable() : self

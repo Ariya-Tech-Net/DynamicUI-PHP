@@ -20,6 +20,7 @@ enum ShowFieldType: string {
     case Phone    = 'phone';
     case Color    = 'color';
     case Tags     = 'tags';
+    case Rating   = 'rating';   // filled stars out of `max`; value is a number
     case Html     = 'html';
     case Map      = 'map';      // read-only map pin; value is { lat, lng }
 }

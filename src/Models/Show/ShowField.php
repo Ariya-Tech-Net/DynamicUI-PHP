@@ -31,6 +31,7 @@ class ShowField implements Arrayable, JsonSerializable {
         public ?string       $href = null,    // target when type = link
         public ?int          $colSpan = 1,
         public ?string       $currency = null, // currency code when type = money
+        public ?int          $max = null,      // star count when type = rating
     )
     {
     }
@@ -87,6 +88,16 @@ class ShowField implements Arrayable, JsonSerializable {
     public static function color(string $label, mixed $value): self
     {
         return new self($label, $value, ShowFieldType::Color);
+    }
+
+    /**
+     * A star rating — `$value` filled stars out of `$max`, halves included
+     * (4.5 renders as four and a half). Read-only; the editable counterpart is
+     * the `rating` form input.
+     */
+    public static function rating(string $label, mixed $value, int $max = 5): self
+    {
+        return new self($label, $value, ShowFieldType::Rating, max: $max);
     }
 
     public static function tags(string $label, array $values): self

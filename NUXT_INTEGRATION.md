@@ -355,6 +355,139 @@ interface DynamicForm {
 
 ---
 
+### 2.6 Orderable list (`type: "orderable_list"`)
+
+A drag-sortable list. The backend sends the ITEMS; the field submits the **order**.
+
+```jsonc
+{
+  "id": "order",
+  "name": "order",
+  "type": "orderable_list",
+  "label": "Category order",
+  "items": [
+    { "id": 7, "label": "Drinks",  "description": "12 products", "image": "/img/drinks.png" },
+    { "id": 3, "label": "Food",    "description": "40 products" },
+    { "id": 9, "label": "Desserts" }
+  ],
+  // Optional: the saved order. Absent ⇒ `items` order is used as-is.
+  "value": [ { "id": 3, "index": 0 }, { "id": 7, "index": 1 }, { "id": 9, "index": 2 } ]
+}
+```
+
+`label` is the only required key on an item; `description` and `image` are optional.
+
+**What it submits** — an array of `{ id, index }`, index 0-based, in the arranged order:
+
+```jsonc
+{ "order": [ {"id": 7, "index": 0}, {"id": 3, "index": 1}, {"id": 9, "index": 2} ] }
+```
+
+The index is sent **explicitly** rather than implied by array position. Array order
+survives neither a PHP associative array nor a queue round-trip reliably, and a sort
+column is not the place to find that out — `row['index']` always means what it says.
+
+Persisting it is a loop:
+
+```php
+foreach ($request->validated()['order'] as $row) {
+    Category::whereKey($row['id'])->update(['position' => $row['index']]);
+}
+```
+
+`OrderableListInput::validationRules()` constrains the submitted ids with `Rule::in`
+to the items it offered. Without that, a client could post **any** id and the loop
+above would happily write a position onto a row it was never allowed to touch.
+
+Reordering is **not** drag-only: every row also carries move up/down buttons. HTML5
+drag-and-drop does not fire on touch devices, so a drag-only list is unusable on a
+phone and unreachable from a keyboard.
+
+---
+
+### 2.7 Rating (`type: "rating"`)
+
+```jsonc
+{ "name": "score", "type": "rating", "label": "Rating",
+  "max": 5, "allowHalf": false, "value": 4 }
+```
+
+Submits a **number**. `allowHalf` permits `4.5` (the star is half-filled). Clicking the
+current score again **clears** it — otherwise a rating is a one-way door and an optional
+field can never be emptied once touched.
+
+Stars are gold, not the brand colour (see §3.1). Bound the value server-side:
+`RatingInput::validationRules()` emits `max:<max>`, because the widget only ever offers
+1..max but the request body is just a number, and nothing stops a client posting 999.
+
+### 2.8 Tags (`type: "tags"`)
+
+```jsonc
+{ "name": "tags", "type": "tags", "label": "Tags",
+  "suggestions": ["php", "vue"], "maxTags": 5, "maxLength": 50,
+  "value": ["laravel", "nuxt"] }
+```
+
+Submits an **array of strings** (`tags[0]`, `tags[1]`, …). There is no fixed option set
+— the user invents the values; `suggestions` are autocomplete hints, **not** a
+constraint. When the options ARE known, use a `multiple` select (§2.2) instead.
+
+Enter or comma commits a chip; Backspace on an empty box deletes the last one. Chips
+dedupe case-insensitively (`PHP` and `php` as two chips is never what was meant).
+`maxLength` is enforced **per element** server-side — the widget caps what can be typed,
+but the value is an array in the request body and a client can post a 10MB string.
+
+### 2.9 Range (`type: "range"`)
+
+```jsonc
+{ "name": "discount", "type": "range", "label": "Discount",
+  "min": 0, "max": 100, "step": 5, "unit": "%", "value": 20 }
+```
+
+Submits a **number** — the same value a `number` input would, with a nicer way to pick
+it. Use it when the bounds matter and the exact digit doesn't (a percentage, a radius, a
+priority); keep `number` when the user needs to type an exact figure.
+
+`min`/`max` are validated server-side too. The slider can only ever produce an in-range
+value, which makes the bounds feel self-enforcing — but it submits a bare number, so the
+bounds only exist if the backend has them.
+
+### 2.10 Signature (`type: "signature"`)
+
+```jsonc
+{ "name": "signature", "type": "signature", "label": "Sign here",
+  "penColor": "#111827", "height": 200,
+  "value": "https://cdn.../signatures/12.png" }   // on EDIT: the STORED url
+```
+
+Submits a **base64 PNG data URL**:
+
+```jsonc
+{ "signature": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg…" }
+```
+
+A data URL rather than a `file`, because a canvas has no file to upload and forcing one
+would push the entire form to `multipart/form-data` for this one field. The payload is
+~33% larger than the raw bytes — fine for a signature, wrong for a photo.
+
+**Telling "unchanged" from "re-signed" is the whole trick.** On edit, `value` is the
+stored image's **URL**, not a data URL, and the pad shows it behind a "Sign again"
+button. Only a freshly-drawn signature comes back with a `data:` prefix — so:
+
+```php
+if (Str::startsWith($signature, 'data:image/')) {      // re-signed → decode + store
+    $binary = base64_decode(Str::after($signature, 'base64,'));
+    Storage::disk('public')->put($path = "signatures/{$id}.png", $binary);
+    $model->update(['signature_url' => Storage::url($path)]);
+}
+// else: untouched — the URL came back as-is, nothing to write.
+```
+
+Validate it as a plain `string`, not as an image: an unchanged edit submits a URL, and a
+stricter rule would fail a form the user never touched.
+
+---
+
 ## 3. Tables — the `DynamicTable` shape
 
 `indexTableData` returns:
@@ -416,6 +549,19 @@ Rendering rules:
   - `image_key` present → render the cell as an avatar/thumbnail from that row key.
   - `display_type: "badge"` → render each cell value as a coloured pill (see
     §3.1.1).
+  - `display_type: "rating"` → filled stars out of `max` (default 5). A value of 3
+    with `max: 5` renders **three gold stars and two gray**. Gold, not the brand
+    colour — a rating is a universal gold-star convention, and tinting it with the
+    brand reads as decoration rather than a score. `type` stays `number`, so the
+    column still filters and sorts as a number.
+  - `display_type: "toggle"` → the same boolean a `boolean` column shows as a Yes/No
+    pill, but as a **flippable switch**. If the column carries a `linkAddress`, the
+    cell POSTs `{ "value": <new> }` to it (with `:id` substituted from the row) and
+    persists on its own — the same deal the delete action gets. Without one it emits
+    `toggleChanged` and the host saves it. The flip is optimistic and **reverted on
+    failure**: a switch left flipped after a failed request tells the user their
+    change was saved when it wasn't. `type` stays `boolean`, so it keeps its Yes/No
+    filter dropdown.
   - `linkAddress` present → wrap the cell in a link, substituting every `:field`
     token with that row's value (`:id` → the row id, `:patient_id` → the row's
     `patient_id`, …). This lets a cell link to a **related** entity's page — e.g.
@@ -563,6 +709,54 @@ interface RowAction {
   tailwindClasses?: string;
 }
 ```
+
+---
+
+### 3.4 Cards — the same table, re-slotted
+
+A cards view is **not a second schema and not a second endpoint**. It reads the same
+`table_data` and the same rows as the table; the columns just land in card slots
+instead of cells. That is the whole point: filtering, sorting, pagination, export and
+row actions keep working untouched, and a page can toggle table ⇄ cards with **no
+backend change**.
+
+`table_data` gains one flag, and each column an optional slot:
+
+```jsonc
+{
+  "table_data": {
+    "enableCards": true,          // the resource offers a cards view (show a toggle)
+    "columns": [
+      { "search_key": "name",   "card_slot": "title",    "linkAddress": "/products/:id" },
+      { "search_key": "sku",    "card_slot": "subtitle" },
+      { "search_key": "image",  "card_slot": "image", "image_key": "image_url" },
+      { "search_key": "status", "card_slot": "badge",    "display_type": "badge" },
+      { "search_key": "price",  "card_slot": "body" },
+      { "search_key": "stock" },                         // no slot ⇒ card body
+      { "search_key": "created_at", "card_slot": "hidden" },  // in the table, not on cards
+      { "display_key": "actions", "has_action": true }   // actions ⇒ the card footer
+    ]
+  }
+}
+```
+
+| `card_slot` | Where it renders |
+|---|---|
+| `title` | The card heading. If the column has a `linkAddress`, the **whole card** becomes clickable. |
+| `subtitle` | A muted second line under the title. |
+| `image` | The card's hero image. Reads `image_key` when present, else the column's own value. |
+| `badge` | A pill in the top corner. Uses `badge` / `badge_colors` exactly as a cell does. |
+| `body` | A labelled field in the card body. |
+| `footer` | A muted line in the footer, beside the actions. |
+| `hidden` | Shown in the table, never on a card. |
+| *absent* | Falls through to the card body as a labelled field. |
+
+Because an un-slotted column still renders, **an existing table needs no card metadata
+at all** to produce usable cards — the first column is promoted to the title and the
+rest become body fields. Declaring slots just makes it look deliberate.
+
+Every value still goes through the same `display_type` dispatch (§3.1), so a badge, a
+link or a boolean looks identical on a card and in a row.
 
 ---
 
@@ -953,3 +1147,100 @@ interface TabbedForm {
    its `count` badge when present.
 3. For the active tab, render `tab.form` as a normal form (§2 + the form checklist
    in §5): its own fields, submit, validation and `redirectTo`.
+
+---
+
+## 8. Trees — the `DynamicTree` shape
+
+For hierarchies: categories, menus, org charts.
+
+### 8.1 The rows stay FLAT
+
+The backend does **not** send nested `children`. It sends the same flat row list the
+`index` endpoint already sends — each row carrying a parent key — and the frontend
+nests them. That means no recursive Resource, no eager-load ladder, no recursive CTE:
+the existing endpoint, its Resource, its filters and its sorting all keep working. A
+tree is a rendering choice, not a second data pipeline.
+
+The trade is explicit: the **whole tree loads at once**, so serve it *unpaginated*.
+Right for categories and menus; wrong for a hundred thousand nodes.
+
+Two flat-list cases the renderer handles rather than trusting the payload, because
+both happen with real data:
+
+- **Orphans** — a row whose parent is not in the payload (filtered out, soft-deleted).
+  Dropping it would silently lose data, so it is promoted to a root.
+- **Cycles** — a row that is its own ancestor (bad data, or a botched move). It would
+  hang a naive recursive walk, so anything unreachable from a root is promoted to a root.
+
+### 8.2 Endpoints
+
+```
+GET  categories/tree-data  → { "tree_data": <DynamicTree> }   // the schema
+GET  categories           → { "categories": { "data": [ …flat rows… ] } }   // unpaginated
+POST categories/move      → 200                                // only if reorderable
+```
+
+### 8.3 `tree_data`
+
+```jsonc
+{
+  "tree_data": {
+    // Node columns — the SAME TableColumn shape as §3.1, rendered by the same
+    // display_type dispatch. So a node can carry badges, links, booleans and an
+    // actions column, exactly like a table row.
+    "columns": [
+      { "search_key": "name",   "display_key": "name", "display_type": "string", "show_in_table": true },
+      { "search_key": "status", "display_type": "badge", "badge_colors": { … }, "show_in_table": true },
+      { "display_key": "actions", "has_action": true }
+    ],
+
+    "idKey": "id",              // row key holding the node's own id
+    "parentKey": "parent_id",   // row key holding the parent's id; null/absent ⇒ root
+    "positionKey": "position",  // sibling order column (only when reorderable)
+
+    "defaultExpandDepth": 1,    // 0 = all collapsed, -1 = expand everything
+    "searchable": true,         // show the client-side search box
+    "reorderable": true,        // allow drag to re-order and re-parent
+
+    "reorderUrl": "/admin/categories/move",  // where a move is POSTed (see §8.4)
+    "createUrl": "/categories/create?parent=:id"   // optional "add child" template
+  }
+}
+```
+
+### 8.4 Moving a node
+
+With `reorderUrl` set, the tree POSTs the move **itself** — the same way the delete
+modal owns its own `DELETE` — so drag-and-drop works with no extra host wiring:
+
+```jsonc
+POST /admin/categories/move
+{ "id": 9, "parent_id": 3, "position": 1 }   // parent_id null ⇒ dropped at the root
+```
+
+`position` is the node's new **0-based index among its new siblings**. Without a
+`reorderUrl` the tree emits a `move` event instead and the host persists it.
+
+`SearchableModel::moveTreeNode()` applies exactly this payload: it re-parents the node
+and rewrites its new siblings' positions inside a transaction.
+
+**It also re-checks the cycle server-side.** The UI already refuses to drop a node into
+its own subtree, but this endpoint is reachable without the UI — and a node made its own
+ancestor detaches that entire branch from every root, so the subtree just vanishes from
+the tree with no error raised anywhere. It returns `422` instead.
+
+### 8.5 Search
+
+Client-side, over every displayable column. A match keeps its **ancestor chain** (or a
+deep hit would be unreachable) and its whole subtree; ancestors kept only as a path are
+auto-expanded, since matching a leaf four levels down is useless if the branches stay shut.
+
+### 8.6 Rendering checklist (tree)
+
+1. `GET tree-data` → the schema. `GET index` **unpaginated** → the flat rows.
+2. Nest the rows by `parentKey`; promote orphans and cycle members to roots.
+3. Expand `defaultExpandDepth` levels.
+4. Render each node's `show_in_table` columns by `display_type` (§3.1); the `has_action`
+   column becomes the node's action buttons (`deleteButtonClicked` is handled for you).
+5. If `reorderable`, POST `{id, parent_id, position}` to `reorderUrl` on drop, then refetch.

@@ -33,6 +33,7 @@ class DynamicTable implements Arrayable, JsonSerializable {
     public int     $perPage = 20;
     public bool    $enableExport = false;
     public ?string $exportUrl = null;
+    public bool    $enableCards = false;
 
     /** @param TableColumn[] $columns */
     public function __construct(array $columns = [])
@@ -95,6 +96,22 @@ class DynamicTable implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * Offer this resource as CARDS as well as rows, so the frontend can show a
+     * table ⇄ cards toggle.
+     *
+     * There is no second schema and no second endpoint: cards render from these
+     * same columns, re-slotted via TableColumn::cardTitle()/cardImage()/… — which
+     * is why filtering, sorting, pagination, export and row actions keep working
+     * untouched. Columns with no slot fall into the card body, so this flag alone
+     * already produces usable cards.
+     */
+    public function enableCards(bool $enable = true): self
+    {
+        $this->enableCards = $enable;
+        return $this;
+    }
+
     /** Visible data columns (shown in the table, excluding the actions column). */
     public function exportableColumns(): array
     {
@@ -133,6 +150,7 @@ class DynamicTable implements Arrayable, JsonSerializable {
             'searchable'   => collect($this->columns)->contains(fn (TableColumn $column) => $column->searchable),
             'enableExport' => $this->enableExport,
             'exportUrl'    => $this->exportUrl,
+            'enableCards'  => $this->enableCards,
         ];
     }
 }
