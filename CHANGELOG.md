@@ -1,0 +1,110 @@
+# Changelog
+
+All notable changes to `ariya-tech/dynamic-ui` (the Laravel package).
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
+follow [SemVer](https://semver.org/). Tags are **`v`-prefixed** (`v1.1.0-beta.2`).
+
+The frontend counterpart (`@ariyatech/dynamic-ui`, the Nuxt layer) versions
+independently, and its tags are **unprefixed**. The JSON contract they share is
+[`NUXT_INTEGRATION.md`](./NUXT_INTEGRATION.md).
+
+---
+
+## [v1.1.0-beta.2] — 2026-07-13
+
+### Added
+
+- **`DynamicTable::createUrl()` / `createButton()`** — the page header's create button,
+  driven by the schema rather than hand-wired on each page. The backend already knows
+  whether a resource can be created and where its create screen lives, so it says so and
+  `PageTitle` renders the button. Pass a URL and the button navigates; set only a title
+  and it emits `addButtonClicked` for a host that opens a modal instead.
+
+  Emits `createUrl` + `createButtonTitle` in `table_data`.
+
+### Notes
+
+- Same shape as `exportUrl`, and worth repeating: **`enableExport(true)` alone is not
+  enough.** With no URL the frontend has nothing to fetch, so the button stays hidden.
+  Call `->exportUrl(route(...))`, which sets both.
+- Contract: new §3.3.1 (header buttons), plus a note that a tree renders a header row and
+  shares one column grid with every node.
+
+---
+
+## [v1.1.0-beta.1] — 2026-07-13
+
+### Added
+
+- **Cards view** — the same table, re-slotted. **Not** a second schema and not a second
+  endpoint: cards render from the same `DynamicTable` and the same rows, so filtering,
+  sorting, pagination, export and row actions keep working, and the frontend can toggle
+  table ⇄ cards with **no backend change**.
+
+  `TableColumn` gains `cardTitle()` / `cardSubtitle()` / `cardImage()` / `cardBadge()` /
+  `cardBody()` / `cardFooter()` / `hideFromCard()` (new `CardSlot` enum); `DynamicTable`
+  gains `enableCards()`. None of them touch `type` / `searchable` / `sortable`, so a
+  column keeps its filter dropdown and its sort button. An **un-slotted column still
+  lands in the card body**, so an existing table produces usable cards with no annotation
+  at all.
+
+- **Tree view** — `Models\Tree\DynamicTree`, the hierarchical counterpart of
+  `DynamicTable`. The rows stay **flat**: the backend returns the same list the index
+  endpoint already returns, each carrying a parent key, and the frontend nests them. No
+  recursive Resource, no eager-load ladder, no recursive CTE.
+
+  The trade is explicit — the whole tree loads at once, so `prepareTreeQuery()` **never
+  paginates**: a paginated tree silently re-roots every child whose parent landed on
+  another page, and the hierarchy it draws is a lie.
+
+  `SearchableModel` gains `tree()`, `getTreeFilterRequestRules()`, `prepareTreeQuery()`,
+  `getTreeMoveRequestRules()` and `moveTreeNode()`. **`tree()` is concrete and returns
+  `null`** — making it abstract would break every existing model on upgrade; only
+  hierarchical models override it. `TableFilter` is reused verbatim (it only ever needed
+  column definitions, not a `DynamicTable`).
+
+- **New form inputs**: `OrderableListInput` (drag-sortable; submits `[{id, index}]`),
+  `RatingInput`, `TagsInput`, `RangeInput`, `SignatureInput`.
+
+- **New cell renderers**: `TableColumn::rating()` (3 of 5 → three gold stars, two gray)
+  and `TableColumn::toggle()` (a flippable switch; given a `link()` the cell POSTs
+  `{value}` there itself). Both change only `display_type`, never `type`, so a rating
+  column still filters/sorts as a number and a toggle keeps its Yes/No filter dropdown.
+
+- **`ShowFieldType::Rating`** + `ShowField::rating()` — the same gold stars, read-only.
+
+### Security / correctness
+
+- **`moveTreeNode()` re-checks the cycle server-side** and throws `422`. The UI already
+  refuses to drop a node into its own subtree, but the endpoint is reachable **without**
+  the UI — and a node made its own ancestor detaches that whole branch from every root,
+  so the subtree simply vanishes from the tree with no error raised anywhere. Sibling
+  positions are rewritten as a whole-list pass inside a transaction, so it self-heals
+  gaps and duplicate positions and cannot interleave with a concurrent move.
+
+- **Every bound is enforced server-side, not just in the widget.** The widget only shapes
+  what a user can *do*; the request body is JSON a client can post anything into:
+
+  | Input | Rule | Why it matters |
+  |---|---|---|
+  | `RatingInput` | `numeric\|min:0\|max:<max>` (+`integer` unless `allowHalf`) | The stars only offer 1..max, but nothing stops a client posting `999` — which then renders as 999 stars everywhere. |
+  | `TagsInput` | `array` + a **per-element** `string\|max:<maxLength>` | Without the element rule a client posts a 10MB string straight into the column. |
+  | `RangeInput` | `numeric\|min\|max` | The slider cannot produce an out-of-range value; the request can. |
+  | `OrderableListInput` | ids constrained with `Rule::in` to the items offered | Otherwise a client posts any id and a naive `update()` loop writes a position onto a row it was never allowed to touch. |
+  | `SignatureInput` | a plain `string` — deliberately **not** an image rule | On edit the field submits the **stored URL** (unchanged); only a re-signed pad sends a `data:` URL. That prefix is how you tell the two apart, and a stricter rule would fail a form the user never touched. |
+
+### Notes
+
+- `OrderableListInput` submits the index **explicitly** rather than implying it from
+  array position: array order survives neither a PHP associative array nor a queue
+  round-trip reliably, and a sort column is not where you want to discover that.
+  `$row['index']` always means what it says.
+
+---
+
+## [v1.0.0]
+
+Initial extraction of the DynamicUI toolkit: `DynamicForm` (+ containers, tabbed forms,
+selects, maps), `SearchableModel` / `DynamicTable` (+ filters, sorting, pagination, Excel
+export), and `DynamicShow` (tabs + key-value / list / table sections).
