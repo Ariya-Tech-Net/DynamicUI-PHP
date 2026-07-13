@@ -35,6 +35,9 @@ class DynamicTable implements Arrayable, JsonSerializable {
     public ?string $exportUrl = null;
     public bool    $enableCards = false;
 
+    public ?string $createUrl = null;
+    public ?string $createButtonTitle = null;
+
     /** @param TableColumn[] $columns */
     public function __construct(array $columns = [])
     {
@@ -97,6 +100,34 @@ class DynamicTable implements Arrayable, JsonSerializable {
     }
 
     /**
+     * Show the page header's "create" button, driven by the SCHEMA rather than by
+     * each page hand-wiring it.
+     *
+     * The backend already knows whether this resource can be created and where the
+     * create screen lives — so it says so, and PageTitle renders the button. Pass a
+     * `$url` and the button navigates there; omit it and the button only emits
+     * `addButtonClicked` (for a host that opens a modal instead of routing).
+     *
+     *   ->createUrl(route('nuxt_admin.products.create'), __('Add product'))
+     *   ->createButton(__('Add product'))            // emit-only, no navigation
+     */
+    public function createUrl(?string $url, ?string $label = null): self
+    {
+        $this->createUrl = $url;
+        $this->createButtonTitle = $label ?? $this->createButtonTitle ?? 'Create';
+
+        return $this;
+    }
+
+    /** Show the create button without a URL — the host handles `addButtonClicked`. */
+    public function createButton(string $label = 'Create'): self
+    {
+        $this->createButtonTitle = $label;
+
+        return $this;
+    }
+
+    /**
      * Offer this resource as CARDS as well as rows, so the frontend can show a
      * table ⇄ cards toggle.
      *
@@ -151,6 +182,8 @@ class DynamicTable implements Arrayable, JsonSerializable {
             'enableExport' => $this->enableExport,
             'exportUrl'    => $this->exportUrl,
             'enableCards'  => $this->enableCards,
+            'createUrl'         => $this->createUrl,
+            'createButtonTitle' => $this->createButtonTitle,
         ];
     }
 }

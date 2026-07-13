@@ -712,6 +712,31 @@ interface RowAction {
 
 ---
 
+### 3.3.1 The page header's buttons (`createUrl`, `exportUrl`)
+
+`table_data` also drives the buttons in the page header, so a page doesn't hand-wire
+them:
+
+```jsonc
+{
+  "table_data": {
+    "createUrl": "/admin/products/create",   // present ⇒ the button navigates there
+    "createButtonTitle": "Add product",      // present ⇒ the button renders at all
+    "exportUrl": "/admin/products/export",   // present ⇒ the export button renders
+    "enableExport": true
+  }
+}
+```
+
+- **create** — `PageTitle` shows the button whenever a title is resolvable (from the
+  prop, else the schema). It **always** emits `addButtonClicked`, so a host that opens
+  a modal keeps working; it *additionally* navigates when the schema supplies a
+  `createUrl`. A backend that hands over a URL is asking for routing; one that sets only
+  a title is leaving the behaviour to the host.
+- **export** — the button renders whenever a URL is resolvable. Note `enableExport: true`
+  **alone is not enough**: with no `exportUrl` there is nothing to fetch, so the button
+  stays hidden. On the PHP side call `->exportUrl(route(...))`, which sets both.
+
 ### 3.4 Cards — the same table, re-slotted
 
 A cards view is **not a second schema and not a second endpoint**. It reads the same
@@ -1243,4 +1268,8 @@ auto-expanded, since matching a leaf four levels down is useless if the branches
 3. Expand `defaultExpandDepth` levels.
 4. Render each node's `show_in_table` columns by `display_type` (§3.1); the `has_action`
    column becomes the node's action buttons (`deleteButtonClicked` is handled for you).
+   Columns get a HEADER ROW and share one `grid-template-columns` with every node, so a
+   value stays under its header at any depth — indentation is padding inside the first
+   cell, never a margin on the row (which would shear the other columns out of line).
+   Rows are tinted progressively by depth, so nesting is readable without guide lines.
 5. If `reorderable`, POST `{id, parent_id, position}` to `reorderUrl` on drop, then refetch.
