@@ -39,6 +39,24 @@ If you're stuck on an old version, the workaround is
 
 ---
 
+## `nuxt build` fails: `Missing "./components/form/BaseInput.vue" specifier`
+
+```
+[nuxt:ssr-styles:client] Missing "./components/form/BaseInput.vue" specifier in "@ariyatech/dynamic-ui" package
+```
+
+**Upgrade to ≥ 1.1.1.** Only a *production* build hits this — dev never did.
+
+The layer aliases `@ariyatech/dynamic-ui` → `<layer>/core`, so a component at
+`core/components/form/BaseInput.vue` is imported as
+`@ariyatech/dynamic-ui/components/form/BaseInput.vue` — the `core/` segment stripped. That
+alias works inside Vite, but Nuxt's SSR-styles plugin resolves the same specifier through
+Node's package `exports`, which only exposed `./core/*`. No `./components/*` → "Missing
+specifier".
+
+Fixed by a `"./*": "./core/*"` catch-all in the exports map. If you're patching an older
+version yourself, that one line is the whole fix.
+
 ## The select's options / chips are Vue-green, not my brand
 
 **Delete `import "vue-multiselect/dist/vue-multiselect.css"` from your host.** The layer
