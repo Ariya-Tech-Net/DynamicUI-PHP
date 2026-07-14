@@ -11,6 +11,51 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.0-beta.3] — 2026-07-14
+
+### Added
+
+- **Inline cell editing.** `DynamicTable::editableUrl($url)` turns it on; a column opts
+  in with `TableColumn::editable()`. A committed cell POSTs exactly:
+
+  ```jsonc
+  { "id": <row id>, "column": <the column's search_key>, "value": <the new value> }
+  ```
+
+  The frontend derives the **editor** from that column's `type` — the same field the
+  filter modal already uses to pick its control — so a `select` column edits through a
+  dropdown of its own `allowed_values` and a `date` through a date picker. An editable
+  column needs no metadata beyond the flag.
+
+- **`DynamicTable::createUrl()` / `createButton()`** — the page header's create button,
+  declared by the schema instead of hand-wired on every page (the same move `exportUrl`
+  already made). The backend already knows whether the resource can be created and where
+  its form lives. With a URL the button navigates; title-only emits `addButtonClicked`,
+  so modal-based creates keep working.
+
+- **`PhoneInput`** (`DynamicInputTypes::Phone`) — an international phone field. It
+  submits **E.164** (`"+963931234567"`), not what the user typed: the typed string is
+  display-formatted and country-relative (`093 123 4567`, `+963 93 123 45 67`), so
+  storing it means the same number lands in the column in half a dozen shapes and can
+  never be matched on login, deduped, or handed to an SMS gateway. Validated with a
+  canonical `regex:/^\+[1-9]\d{6,14}$/`.
+
+- Proprietary `LICENSE` (already declared in `composer.json`).
+
+### Security
+
+- **Validate the inline-edit `column` against a whitelist.** It arrives as a
+  client-supplied string in a JSON body, so feeding it straight into
+  `update([$column => $value])` is a mass-assignment hole wide enough to set *any*
+  column on the row. Check it against the table's editable columns first, and validate
+  the value against that column's type. Called out in the `editableUrl()` docblock.
+
+- Every new input's bounds are enforced **server-side as well as in the widget**. The
+  widget only shapes what a user can *do*; the request body is JSON a client can post
+  anything into.
+
+---
+
 ## [v1.1.0-beta.2] — 2026-07-13
 
 ### Added
