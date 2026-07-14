@@ -11,6 +11,36 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.0] — 2026-07-14
+
+The stable release of the `v1.1.0-beta.*` line. No code changes since `beta.3`; the beta
+entries are kept for history.
+
+### Headline
+
+- **Cards view** — `TableColumn::cardTitle()` / `cardImage()` / … + `DynamicTable::enableCards()`.
+  The same table, re-slotted: no second schema, no second endpoint.
+- **Tree view** — `Models\Tree\DynamicTree` + `SearchableModel::tree()` / `prepareTreeQuery()`
+  / `moveTreeNode()`. Rows stay flat; the frontend nests them.
+- **Inline cell editing** — `DynamicTable::editableUrl()` + `TableColumn::editable()`.
+- **Schema-driven header buttons** — `createUrl()` / `createButton()`, alongside `exportUrl()`.
+- **New inputs** — `OrderableListInput`, `RatingInput`, `TagsInput`, `RangeInput`,
+  `SignatureInput`, `PhoneInput`.
+- **New cell renderers** — `TableColumn::rating()` and `TableColumn::toggle()`;
+  `ShowField::rating()`.
+
+### Reminders for consumers
+
+- **Whitelist the inline-edit `column`.** It is a client-supplied string in a JSON body;
+  feeding it into `update([$column => $value])` is a mass-assignment hole onto any column.
+- **`enableExport(true)` alone is not enough** — call `->exportUrl(route(...))`, which sets
+  both. With no URL the frontend has nothing to fetch and the button stays hidden.
+- **`tree()` is concrete and returns `null`** — existing models are unaffected; only
+  hierarchical ones override it.
+- **`PhoneInput` excludes `IL` unconditionally**, in both layers (see beta.3).
+
+---
+
 ## [v1.1.0-beta.3] — 2026-07-14
 
 ### Added
