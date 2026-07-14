@@ -35,8 +35,13 @@ class DynamicTable implements Arrayable, JsonSerializable {
     public ?string $exportUrl = null;
     public bool    $enableCards = false;
 
+    /** The page header's create button — the backend already knows if/where. */
     public ?string $createUrl = null;
     public ?string $createButtonTitle = null;
+
+    /** Inline cell editing. */
+    public bool    $editable = false;
+    public ?string $editableUrl = null;
 
     /** @param TableColumn[] $columns */
     public function __construct(array $columns = [])
@@ -143,6 +148,31 @@ class DynamicTable implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * Turn on inline cell editing. Columns opt in individually with
+     * {@see TableColumn::editable()}; this is the endpoint they commit to.
+     *
+     * A committed cell POSTs exactly:
+     *
+     *   { "id": <row id>, "column": <the column's search_key>, "value": <the new value> }
+     *
+     * The frontend picks the EDITOR from the column's `type` — the same field the
+     * filter modal already uses to choose its control — so a `select` column edits
+     * through a dropdown of its own `allowed_values`, a `date` through a date picker.
+     * An editable column therefore needs no metadata beyond the flag.
+     *
+     * Validate the value server-side against that column: the payload is JSON, and
+     * `column` is a client-supplied string. Never write it straight into an
+     * `update([$column => $value])` — that is a mass-assignment hole wide enough to
+     * set any column on the row.
+     */
+    public function editableUrl(?string $url): self
+    {
+        $this->editableUrl = $url;
+        $this->editable = $url !== null;
+        return $this;
+    }
+
     /** Visible data columns (shown in the table, excluding the actions column). */
     public function exportableColumns(): array
     {
@@ -184,6 +214,9 @@ class DynamicTable implements Arrayable, JsonSerializable {
             'enableCards'  => $this->enableCards,
             'createUrl'         => $this->createUrl,
             'createButtonTitle' => $this->createButtonTitle,
+
+            'editable'    => $this->editable,
+            'editableUrl' => $this->editableUrl,
         ];
     }
 }

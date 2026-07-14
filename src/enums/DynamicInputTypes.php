@@ -29,5 +29,7 @@ enum DynamicInputTypes: string {
     case Range = 'range';
     /** Signature pad; submits a base64 PNG data URL — see Form\Inputs\SignatureInput. */
     case Signature = 'signature';
+    /** International phone input; submits E.164 — see Form\Inputs\PhoneInput. */
+    case Phone = 'phone';
     case Hidden = 'hidden';
 }

@@ -1,0 +1,65 @@
+PROPRIETARY SOFTWARE LICENCE
+============================
+
+ariya-tech/dynamic-ui
+
+Copyright (c) 2026 Ariya Tech. All rights reserved.
+
+This software and its source code are the confidential and proprietary property
+of Ariya Tech ("the Licensor"). They are NOT open source, and no rights are
+granted except those set out below.
+
+
+1. GRANT
+
+The Licensor grants each party it has explicitly authorised ("the Licensee") a
+non-exclusive, non-transferable, revocable licence to use, copy, modify and
+integrate this software solely for the purpose of building and operating the
+Licensee's own products and services.
+
+
+2. RESTRICTIONS
+
+The Licensee may NOT:
+
+  (a) distribute, publish, sublicense, sell, rent, lease or otherwise make this
+      software or its source code available to any third party, whether or not
+      for a fee;
+  (b) remove or obscure this notice or any copyright or attribution notice; or
+  (c) use the Licensor's names, logos or trademarks without prior written
+      permission.
+
+Compiled output that merely INCLUDES this software as part of a larger
+application the Licensee ships to its own end users is expressly permitted, and
+is not "distribution" for the purposes of clause 2(a).
+
+
+3. THIRD-PARTY COMPONENTS
+
+This software depends on third-party packages which are licensed separately by
+their respective owners, and nothing here alters those licences. This licence
+covers only the code in this repository.
+
+
+4. NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+
+5. LIMITATION OF LIABILITY
+
+IN NO EVENT SHALL THE LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+6. TERMINATION
+
+This licence terminates automatically if the Licensee breaches any of its terms.
+On termination the Licensee must cease all use of the software and destroy all
+copies in its possession.
+
+For licensing enquiries: Ariya Tech — https://ariya-tech.net

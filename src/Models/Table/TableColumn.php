@@ -52,6 +52,9 @@ class TableColumn implements Arrayable
     /** Star count when display_type is Rating. */
     public ?int $max = null;
 
+    /** This cell can be edited in place (needs DynamicTable::editableUrl()). */
+    public ?bool $editable = null;
+
     private ?string $linkAddress;
 
     private ?string $image_key;
@@ -346,6 +349,22 @@ class TableColumn implements Arrayable
     public function hideFromCard() : self
     {
         return $this->cardSlot(CardSlot::Hidden);
+    }
+
+    /**
+     * Let this cell be edited in place. Requires {@see DynamicTable::editableUrl()},
+     * which is where the committed value is POSTed.
+     *
+     * The editor is derived from this column's `type` — the same field that already
+     * tells the filter modal which control to build — so a `select` column edits
+     * through a dropdown of its own `allowed_values`, a `date` through a date picker,
+     * a `number` through a number input. No extra metadata needed.
+     */
+    public function editable(bool $editable = true) : self
+    {
+        $this->editable = $editable ?: null; // null ⇒ stripped from the payload
+
+        return $this;
     }
 
     public function notSearchable() : self
