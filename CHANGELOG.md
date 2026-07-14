@@ -13,6 +13,15 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ## [v1.1.1] — 2026-07-14
 
+### Fixed
+
+- **A `TableSection` actions column rendered as raw JSON.** `ShowColumn` had no notion of
+  actions, so a `ColumnAction[]` cell fell through to the text renderer. Added
+  `ShowColumn::actions('actions', …)` (new `ShowFieldType::Actions`): the frontend renders
+  the row's `ColumnAction[]` as buttons and routes them through the page's action handler,
+  so a `deleteButtonClicked` gets the shared confirm-modal + refresh like a table delete.
+  Also `ShowColumn::rating($key, $label, $max)` for star cells in a table section.
+
 ### Added
 
 - **`DynamicInput::` is now a complete entry point to every form type.** Factories for

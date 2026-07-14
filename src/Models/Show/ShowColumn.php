@@ -24,6 +24,7 @@ class ShowColumn implements Arrayable {
         public ?array        $badgeColors = null,   // value => {background_color, text_color}
         public ?string       $emitName = null,       // tap ⇒ emit this event with the raw cell value
         public ?string       $currency = null,       // currency code for money cells
+        public ?int          $max = null,            // star count for a rating cell
     )
     {
         if ($this->type === ShowFieldType::Money && $this->currency === null)
@@ -60,6 +61,28 @@ class ShowColumn implements Arrayable {
         return new self($key, $label, ShowFieldType::Image);
     }
 
+    /** A star-rating cell — each row value is a number, rendered as `$max` stars. */
+    public static function rating(string $key, string $label, int $max = 5): self
+    {
+        $column = new self($key, $label, ShowFieldType::Rating);
+        $column->max = $max;
+        return $column;
+    }
+
+    /**
+     * An actions cell. Each row's value under `$key` is a `ColumnAction[]` (e.g.
+     * `[ColumnAction::deleteAction($id, 'review')]`) — the frontend renders them as
+     * buttons and routes them through the page's action handler, so a
+     * `deleteButtonClicked` action gets the shared confirm-modal + refresh, exactly
+     * like a delete in a dynamic table.
+     *
+     * Without this the array fell through to the text renderer and printed raw JSON.
+     */
+    public static function actions(string $key = 'actions', string $label = ''): self
+    {
+        return new self($key, $label, ShowFieldType::Actions);
+    }
+
     /**
      * Make the cell emit a frontend event (carrying its raw value) when tapped,
      * instead of only rendering it — mirrors {@see ShowAction::emit}.
@@ -87,6 +110,7 @@ class ShowColumn implements Arrayable {
             'badge_colors' => $this->badgeColors,
             'emitName'     => $this->emitName,
             'currency'     => $this->currency,
+            'max'          => $this->max,
         ], fn($v) => $v !== null);
     }
 }

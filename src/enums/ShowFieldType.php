@@ -21,6 +21,7 @@ enum ShowFieldType: string {
     case Color    = 'color';
     case Tags     = 'tags';
     case Rating   = 'rating';   // filled stars out of `max`; value is a number
+    case Actions  = 'actions';  // TableSection cell: value is a ColumnAction[], rendered as buttons
     case Html     = 'html';
     case Map      = 'map';      // read-only map pin; value is { lat, lng }
 }
