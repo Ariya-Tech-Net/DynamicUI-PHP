@@ -25,8 +25,29 @@ use AriyaTech\DynamicUI\enums\DynamicInputTypes;
  */
 class PhoneInput extends DynamicInput {
 
+    /**
+     * ISO-2 codes never offered in the picker, whatever the rest of the schema says.
+     *
+     * Applied at serialisation, so it cannot be forgotten: an allow-list built from a
+     * database table, a `->onlyCountries()` call that happens to include one of these,
+     * or a caller passing them to `->preferredCountries()` are all filtered out on the
+     * way to the frontend. The frontend component enforces the same list independently —
+     * two layers, because either one alone is a single forgotten line away from putting
+     * the entry back on screen.
+     */
+    public const EXCLUDED_COUNTRIES = ['IL'];
+
     /** ISO-2 country the picker opens on. */
     public string $defaultCountry = 'SY';
+
+    /** Restrict the picker to these ISO-2 codes. Empty ⇒ every country. */
+    public array $onlyCountries = [];
+
+    /** Pinned to the top of the list. */
+    public array $preferredCountries = [];
+
+    /** Removed from the list (on top of {@see EXCLUDED_COUNTRIES}). */
+    public array $ignoredCountries = [];
 
     public static function make(string $name, string $label): static
     {
@@ -40,9 +61,61 @@ class PhoneInput extends DynamicInput {
         return $this;
     }
 
+    /**
+     * The countries the picker offers — typically driven from your own settings table:
+     *
+     *   PhoneInput::make('phone', 'Phone')
+     *       ->onlyCountries(Country::where('enabled', true)->pluck('iso2')->all());
+     *
+     * @param string[] $iso2 ISO-2 codes
+     */
+    public function onlyCountries(array $iso2): static
+    {
+        $this->onlyCountries = $this->normalise($iso2);
+
+        return $this;
+    }
+
+    /** @param string[] $iso2 */
+    public function preferredCountries(array $iso2): static
+    {
+        $this->preferredCountries = $this->normalise($iso2);
+
+        return $this;
+    }
+
+    /** @param string[] $iso2 */
+    public function ignoredCountries(array $iso2): static
+    {
+        $this->ignoredCountries = $this->normalise($iso2);
+
+        return $this;
+    }
+
+    /** Upper-case, de-duplicate, and drop anything on the excluded list. */
+    private function normalise(array $iso2): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map(static fn ($code) => strtoupper(trim((string) $code)), $iso2),
+            static fn (string $code) => $code !== '' && !in_array($code, self::EXCLUDED_COUNTRIES, true),
+        )));
+    }
+
     public function toArray(): array
     {
-        return array_merge(parent::toArray(), ['defaultCountry' => $this->defaultCountry]);
+        return array_merge(parent::toArray(), [
+            'defaultCountry' => in_array($this->defaultCountry, self::EXCLUDED_COUNTRIES, true)
+                ? 'SY'                       // never open the picker on an excluded country
+                : $this->defaultCountry,
+            'onlyCountries'      => $this->onlyCountries,
+            'preferredCountries' => $this->preferredCountries,
+            // The exclusions ride along in the ignore list too, so the frontend gets them
+            // even if it were ever pointed at a component that didn't hard-code them.
+            'ignoredCountries'   => array_values(array_unique(array_merge(
+                $this->ignoredCountries,
+                self::EXCLUDED_COUNTRIES,
+            ))),
+        ]);
     }
 
     /**

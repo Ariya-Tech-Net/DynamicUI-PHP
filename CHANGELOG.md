@@ -40,6 +40,9 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
   never be matched on login, deduped, or handed to an SMS gateway. Validated with a
   canonical `regex:/^\+[1-9]\d{6,14}$/`.
 
+- **`PhoneInput` country list**, server-managed: `onlyCountries()`,
+  `preferredCountries()`, `ignoredCountries()` — e.g.
+  `->onlyCountries(Country::where('enabled', true)->pluck('iso2')->all())`.
 - Proprietary `LICENSE` (already declared in `composer.json`).
 
 ### Security
@@ -49,6 +52,13 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
   `update([$column => $value])` is a mass-assignment hole wide enough to set *any*
   column on the row. Check it against the table's editable columns first, and validate
   the value against that column's type. Called out in the `editableUrl()` docblock.
+
+- **`PhoneInput::EXCLUDED_COUNTRIES` (`['IL']`) is applied at serialisation**, so it
+  cannot be bypassed: codes are stripped from `onlyCountries` and `preferredCountries`,
+  `defaultCountry` falls back if it names one, and they are appended to
+  `ignoredCountries`. The frontend enforces the same list independently. Belt and braces
+  on purpose — an allow-list built from a `countries` table would otherwise reintroduce
+  the entry the moment a row was inserted.
 
 - Every new input's bounds are enforced **server-side as well as in the widget**. The
   widget only shapes what a user can *do*; the request body is JSON a client can post

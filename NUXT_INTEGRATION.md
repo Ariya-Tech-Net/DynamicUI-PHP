@@ -486,6 +486,45 @@ if (Str::startsWith($signature, 'data:image/')) {      // re-signed → decode +
 Validate it as a plain `string`, not as an image: an unchanged edit submits a URL, and a
 stricter rule would fail a form the user never touched.
 
+### 2.11 Phone (`type: "phone"`)
+
+```jsonc
+{
+  "name": "phone", "type": "phone", "label": "Phone",
+  "defaultCountry": "SY",                       // ISO-2 the picker opens on
+  "onlyCountries": ["SY", "TR", "AE"],          // [] ⇒ every country
+  "preferredCountries": ["SY"],                 // pinned to the top
+  "ignoredCountries": ["RU", "IL"],             // removed from the list
+  "value": "+963931234567"
+}
+```
+
+Submits the **E.164** number — `"+963931234567"` — not what the user typed.
+
+That is the whole point of the field. The typed string is display-formatted and
+country-relative (`093 123 4567`, `+963 93 123 45 67`), so storing it means the same
+phone number lands in the column in half a dozen shapes: it cannot be matched on
+login, deduped, or handed to an SMS gateway. Validate it as a canonical string:
+`regex:/^\+[1-9]\d{6,14}$/`.
+
+**Country list.** Server-managed via the three arrays above — typically driven from
+your own settings table:
+
+```php
+PhoneInput::make('phone', 'Phone')
+    ->onlyCountries(Country::where('enabled', true)->pluck('iso2')->all())
+    ->preferredCountries(['SY']);
+```
+
+**`IL` is excluded unconditionally, in both layers.** `PhoneInput::EXCLUDED_COUNTRIES`
+filters it out at serialisation — from `onlyCountries`, from `preferredCountries`, and
+even from `defaultCountry` — and adds it to `ignoredCountries`; the frontend component
+hard-codes the same list and re-filters what it receives. Two layers, because either
+one alone is a single forgotten line away from putting it back on screen, and because
+an allow-list built from a database table would otherwise reintroduce it the moment
+someone inserted a row. Note the frontend must filter `onlyCountries` too: vue-tel-input
+ignores `ignoredCountries` entirely when an allow-list is set.
+
 ---
 
 ## 3. Tables — the `DynamicTable` shape
