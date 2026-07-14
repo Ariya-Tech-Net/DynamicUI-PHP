@@ -8,8 +8,8 @@ use AriyaTech\DynamicUI\enums\DynamicInputTypes;
  * A slider. Submits a plain number — the same value a `number` input would submit,
  * just with a nicer way to pick it.
  *
- *   RangeInput::make('discount', 'Discount %')->range(0, 100)->step(5)->unit('%')
- *   RangeInput::make('weight', 'Weight')->range(0.5, 20)->step(0.5)->unit('kg')
+ *   RangeInput::make('discount', 'Discount %')->bounds(0, 100)->step(5)->unit('%')
+ *   RangeInput::make('weight', 'Weight')->bounds(0.5, 20)->step(0.5)->unit('kg')
  *
  * Use it when the bounds are meaningful and the exact digit is not — a percentage,
  * a radius, a priority. When the user needs to type an exact figure, keep `number`.
@@ -28,7 +28,14 @@ class RangeInput extends DynamicInput {
         return parent::make($name, $label)->type(DynamicInputTypes::Range);
     }
 
-    public function range(float $min, float $max): static
+    /**
+     * The slider's bounds.
+     *
+     * Named `bounds()`, not `range()`: PHP forbids an instance method and an inherited
+     * STATIC method sharing a name, and `DynamicInput::range()` is the factory that
+     * makes every input type reachable from one place. The factory wins the name.
+     */
+    public function bounds(float $min, float $max): static
     {
         $this->min = $min;
         $this->max = $max;

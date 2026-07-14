@@ -1,0 +1,158 @@
+# Forms
+
+A form is a `DynamicForm` of inputs. Every type is reachable from **`DynamicInput::`** —
+you never have to know which class backs which type.
+
+```php
+DynamicForm::make(submitLink: route('admin.products.store'), redirectTo: '/products')
+    ->title(__('New product'))
+    ->add(DynamicInput::text('name', __('Name')))
+    ->add(DynamicInput::emoji('icon', __('Icon')))
+    ->add(DynamicInput::phone('phone', __('Phone'))->defaultCountry('SY'))
+    ->add(DynamicInput::select('category_id', __('Category'),
+          AllowedValuesSelectInput::table(route('admin.categories.search'))));
+
+// The FormRequest derives its rules from the same object — one source of truth.
+public function rules(): array
+{
+    return app(ProductRepository::class)->getForm()->validationRules();
+}
+```
+
+---
+
+## Every input type
+
+| Factory | `type` | Submits |
+|---|---|---|
+| `text` / `textarea` / `textEditor` | `string` / `textAria` / `textEditor` | a string (textEditor = HTML) |
+| `email` | `email` | a string, `email` rule |
+| `password` | `password` | a string, `min:8` |
+| `url` | `url` | a string, `url` rule |
+| `number` | `number` | a number |
+| `date` / `dateTime` / `time` | `date` / `datetime-local` / `time` | a date; `time` is `HH:MM` |
+| `boolean` | `boolean` | a bool |
+| `color` | `color` | `#rgb` or `#rrggbb` — **regex-validated** |
+| `file` / `image` | `file` / `image` | a file (forces `multipart/form-data`) |
+| `hidden` | `hidden` | its value, never rendered |
+| `select` / `multiSelect` | `select` | the option's **value** |
+| `map` | `map` | **two** keys: `latField` + `lngField` |
+| **`emoji`** | `emoji` | the glyph itself — `"🍎"` |
+| **`rating`** | `rating` | a number |
+| **`tags`** | `tags` | `string[]` |
+| **`range`** | `range` | a number |
+| **`signature`** | `signature` | a base64 PNG data URL |
+| **`phone`** | `phone` | **E.164** — `"+963931234567"` |
+| **`orderableList`** | `orderable_list` | `[{id, index}]` |
+
+---
+
+## The ones with a twist
+
+### `phone` — submits E.164, not what was typed
+
+```php
+DynamicInput::phone('phone', __('Phone'))
+    ->defaultCountry('SY')
+    ->onlyCountries(Country::where('enabled', true)->pluck('iso2')->all());
+```
+
+What the user types is display-formatted and country-relative (`093 123 4567`,
+`+963 93 123 45 67`). Store *that* and the same number lands in your column in half a
+dozen shapes: it can't be matched on login, deduped, or handed to an SMS gateway. The
+field submits the canonical form.
+
+> `IL` is excluded from the picker **unconditionally**, in both layers — stripped at
+> serialisation (from `onlyCountries`, `preferredCountries` and `defaultCountry`) and
+> re-filtered by the component. See [[Troubleshooting]] for why both.
+
+### `emoji` — submits the glyph
+
+```php
+DynamicInput::emoji('icon', __('Icon'));   // → "🍎"
+```
+
+Not `:apple:`, not `U+1F34E`. The value renders anywhere a string renders — a table cell,
+a tree node, a show field — with no decoding step and no lookup table to keep in sync.
+
+> **Use a `utf8mb4` column.** MySQL's "utf8" is three bytes per character and cannot hold
+> an emoji: the insert either throws or silently truncates the row at the emoji.
+
+### `signature` — how "unchanged" differs from "re-signed"
+
+It submits a base64 PNG data URL. But **on edit, `value` is the stored image's URL**, not
+a data URL, and the pad shows it behind a "Sign again" button. Only a freshly-drawn
+signature comes back with a `data:` prefix — which is exactly how you tell the two apart:
+
+```php
+$sig = $request->validated()['signature'];
+
+if (Str::startsWith($sig, 'data:image/')) {              // re-signed
+    $binary = base64_decode(Str::after($sig, 'base64,'));
+    Storage::disk('public')->put($p = "sig/{$id}.png", $binary);
+    $model->update(['signature_url' => Storage::url($p)]);
+}
+// else: untouched — the URL came back as-is. Nothing to write.
+```
+
+Validate it as a plain `string`. An image rule would fail a form the user never touched.
+
+### `orderable_list` — submits the order, not the items
+
+```jsonc
+{ "order": [ {"id": 7, "index": 0}, {"id": 3, "index": 1} ] }
+```
+
+The index is **explicit**, not implied by array position — array order survives neither a
+PHP associative array nor a queue round-trip reliably, and a sort column is not where you
+want to discover that. Persisting is a loop:
+
+```php
+foreach ($request->validated()['order'] as $row) {
+    Category::whereKey($row['id'])->update(['position' => $row['index']]);
+}
+```
+
+The rules constrain `id` with `Rule::in` to the items actually offered — without it a
+client posts *any* id and that loop writes a position onto a row it was never allowed to
+touch.
+
+Reordering is **not drag-only**: every row has move up/down buttons. HTML5 drag-and-drop
+does not fire on touch, so a drag-only list is unusable on a phone and unreachable from a
+keyboard.
+
+### `tags` vs `multiSelect`
+
+`tags` is for values the user **invents**; `suggestions` are hints, not a constraint. When
+the options are known, use `multiSelect`.
+
+`maxLength` is enforced **per element** server-side — the widget caps what can be *typed*,
+but the value is an array in the request body and a client can post a 10MB string.
+
+---
+
+## Containers, repeatable rows, translations
+
+```php
+DynamicInputContainer::repeatableWithTranslations(
+    name: 'values',
+    label: __('Allowed values'),
+    inputDefinitions: [...],
+);
+```
+
+Rows submit as `values[0][field]`, `values[1][field]`, … Containers nest.
+
+---
+
+## Cascading selects
+
+```php
+DynamicInput::select('city', __('City'))
+    ->fromTable(route('admin.locations.searchCities'))
+    ->dependsOn('country', 'country_id');
+```
+
+The city select won't query until `country` has a value, and re-queries whenever it
+changes. Table **filters** cascade the same way via
+`AllowedValuesSelectInput::table(...)->dependsOn(...)`.

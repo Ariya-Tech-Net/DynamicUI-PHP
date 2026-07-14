@@ -1,0 +1,108 @@
+# Show Pages (read-only detail views)
+
+Describe a detail page in PHP; the frontend renders the header, action buttons, tabs and
+sections generically. Same idea as forms and tables — the backend drives the UI.
+
+```php
+public function getDynamicShow(Order $order): DynamicShow
+{
+    return DynamicShow::make(
+            title: "#{$order->reference}",
+            subtitle: $order->customer->name,
+            icon: LucideIcons::ShoppingBag,
+        )
+        ->action(ShowAction::link(__('Invoice'), route('admin.orders.invoice', $order)))
+        ->action(ShowAction::emit(__('Refund'), 'refundClicked'))
+        ->tab(
+            ShowTab::make('overview', __('Overview'), LucideIcons::Info)
+                ->section(KeyValueSection::make(__('Customer'), [
+                    ShowField::text(__('Name'), $order->customer->name)->icon(LucideIcons::User),
+                    ShowField::phone(__('Phone'), $order->customer->phone),
+                    ShowField::email(__('Email'), $order->customer->email),
+                    ShowField::badge(__('Status'), $order->status, BadgeColor::Green),
+                    ShowField::money(__('Total'), $order->final_amount),
+                    ShowField::rating(__('Rating'), $order->rating, max: 5),
+                    ShowField::boolean(__('Paid'), $order->is_paid),
+                    ShowField::map(__('Delivery'), $order->lat, $order->lng)->colSpan(2),
+                ]))
+        )
+        ->tab(
+            ShowTab::make('items', __('Items'), LucideIcons::Package, count: $order->items->count())
+                ->section(TableSection::make(__('Items'), columns: [
+                    ShowColumn::make('name', __('Product')),
+                    ShowColumn::make('qty', __('Qty')),
+                    ShowColumn::make('price', __('Price'))->currency(),
+                ], rows: $order->items->toArray()))
+        );
+}
+```
+
+```php
+public function show(Order $order)
+{
+    return $this->jsonResponse(['show' => $this->repository->getDynamicShow($order)]);
+}
+```
+
+```vue
+<DynamicShowComponent :url="`/admin/orders/${id}/show`" @dynamic-emit="onAction" />
+```
+
+---
+
+## The three section types
+
+| Section | Renders as | Use it for |
+|---|---|---|
+| `KeyValueSection` | a grid of labelled values | the facts about the record |
+| `ListSection` + `ListItem` | a list of cards | related records with their own actions |
+| `TableSection` + `ShowColumn` | a mini table | line items, history, logs |
+
+They share a marker interface (`ShowSection`) and each tags itself with a `type`
+discriminator, so the frontend switches on it. Adding a fourth is a new class + a new
+branch — nothing else changes.
+
+---
+
+## `ShowField` types
+
+`text` · `number` · `money` · `boolean` · `date` · `dateTime` · `email` · `phone` ·
+`image` · `color` · `tags` · **`rating`** · `link` · `map` · `badge` · `html`
+
+Modifiers: `->icon()` · `->colSpan()` · `->currency()` · `->badgeColor()` · `->href()`
+
+Notes worth knowing:
+
+- **`boolean`** renders label and value on **one line** (a two-word pill stacked under its
+  own label wastes a row and reads as a heading with nothing beneath it).
+- **`rating`** is the same gold stars the table cell and the form input use — one component,
+  so 3-of-5 looks identical everywhere.
+- **`html`** renders **trusted** HTML (`v-html`). It is the counterpart of the `textEditor`
+  form input. Never point it at user-submitted content you haven't sanitised.
+- **`map`** takes a `{lat, lng}`; it renders a read-only pin, Google when keyed and free
+  OSM otherwise.
+
+---
+
+## Actions
+
+```php
+ShowAction::link(__('Invoice'), route(...));   // navigates
+ShowAction::emit(__('Refund'), 'refundClicked'); // emits — the host handles it
+```
+
+A deep leaf's action button reaches the top through `provide`/`inject` (`SHOW_ACTION`), not
+by bubbling emits through every section and tab — which is also the pattern the tree uses
+for its nodes.
+
+---
+
+## Tabs
+
+`DynamicShow` creates an implicit `overview` tab if you call `->section()` without ever
+calling `->tab()`. So a single-tab page needs no tab at all:
+
+```php
+DynamicShow::make(__('Category'))
+    ->section(KeyValueSection::make(__('Details'), [...]));   // one implicit tab
+```

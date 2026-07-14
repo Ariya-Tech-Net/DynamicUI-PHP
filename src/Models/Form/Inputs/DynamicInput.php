@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI\Models\Form\Inputs;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\DynamicInputTypes;
+use AriyaTech\DynamicUI\Models\Table\AllowedValuesSelectInput;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
 
@@ -137,6 +138,23 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return static::make($name, $label)->type(DynamicInputTypes::File);
     }
 
+    /** An image upload — a `file` the frontend previews (existing value = its URL). */
+    public static function image(string $name, string $label): static
+    {
+        return static::make($name, $label)->type(DynamicInputTypes::Image);
+    }
+
+    /** A masked text field. Validates `min:8` by default — override with `rules()`. */
+    public static function password(string $name, string $label): static
+    {
+        return static::make($name, $label)->type(DynamicInputTypes::Password);
+    }
+
+    public static function url(string $name, string $label): static
+    {
+        return static::make($name, $label)->type(DynamicInputTypes::Url);
+    }
+
     /**
      * A hidden field — submitted with its value but never rendered (no label, no
      * widget). Use it to carry identifiers a row needs on submit (e.g. an
@@ -146,6 +164,75 @@ class DynamicInput implements Arrayable, JsonSerializable {
     public static function hidden(string $name, ?string $label = null): static
     {
         return static::make($name, $label ?? $name)->type(DynamicInputTypes::Hidden)->required(false);
+    }
+
+    // ---------------------------------------------------------------------
+    // The specialised inputs. They live in their own classes (each carries extra
+    // schema and its own validation rules), but they are reachable from here too so
+    // `DynamicInput::` is one complete entry point to every form type — you do not
+    // have to know which class backs which type before you can build a form.
+    // ---------------------------------------------------------------------
+
+    /** A dropdown. @see SelectInput */
+    public static function select(string $name, string $label, ?AllowedValuesSelectInput $options = null): SelectInput
+    {
+        $input = SelectInput::make($name, $label);
+
+        return $options ? $input->options($options) : $input;
+    }
+
+    /** A multi-select dropdown. @see SelectInput */
+    public static function multiSelect(string $name, string $label, ?AllowedValuesSelectInput $options = null): SelectInput
+    {
+        return static::select($name, $label, $options)->multiple();
+    }
+
+    /** One map widget writing two scalar keys. @see MapInput */
+    public static function map(string $name, string $label, string $latField = 'lat', string $lngField = 'lng'): MapInput
+    {
+        return MapInput::make($name, $label)->latLngFields($latField, $lngField);
+    }
+
+    /** A single emoji. @see EmojiInput */
+    public static function emoji(string $name, string $label): EmojiInput
+    {
+        return EmojiInput::make($name, $label);
+    }
+
+    /** Star rating; submits a number. @see RatingInput */
+    public static function rating(string $name, string $label, int $max = 5): RatingInput
+    {
+        return RatingInput::make($name, $label)->max($max);
+    }
+
+    /** Free-text chips; submits string[]. @see TagsInput */
+    public static function tags(string $name, string $label): TagsInput
+    {
+        return TagsInput::make($name, $label);
+    }
+
+    /** A slider; submits a number. @see RangeInput */
+    public static function range(string $name, string $label, float $min = 0, float $max = 100): RangeInput
+    {
+        return RangeInput::make($name, $label)->bounds($min, $max);
+    }
+
+    /** A signature pad; submits a base64 PNG data URL. @see SignatureInput */
+    public static function signature(string $name, string $label): SignatureInput
+    {
+        return SignatureInput::make($name, $label);
+    }
+
+    /** An international phone field; submits E.164. @see PhoneInput */
+    public static function phone(string $name, string $label): PhoneInput
+    {
+        return PhoneInput::make($name, $label);
+    }
+
+    /** A drag-sortable list; submits [{id, index}]. @see OrderableListInput */
+    public static function orderableList(string $name, string $label): OrderableListInput
+    {
+        return OrderableListInput::make($name, $label);
     }
 
     // ---------------------------------------------------------------------
@@ -219,21 +306,58 @@ class DynamicInput implements Arrayable, JsonSerializable {
 
     protected function baseRules(): array
     {
-        return [$this->required ? 'required' : 'nullable', $this->typeRule()];
+        return array_merge(
+            [$this->required ? 'required' : 'nullable'],
+            $this->typeRules(),
+        );
     }
 
-    protected function typeRule(): string
+    /**
+     * The rules a field's TYPE implies.
+     *
+     * A list, not a single rule: several types need more than one (a colour is a
+     * string *and* a hex pattern; a password is a string *and* a minimum length), and
+     * the old single-string version silently collapsed them to `string` — so a `color`
+     * field accepted "banana" and a `url` field accepted anything at all.
+     *
+     * The specialised inputs (select, map, rating, tags, range, signature, phone,
+     * orderable list) override `validationRules()` wholesale, because their payloads
+     * are not one scalar under one key.
+     */
+    protected function typeRules(): array
     {
         return match ($this->type)
         {
-            DynamicInputTypes::Email => 'email',
-            DynamicInputTypes::Number => 'numeric',
-            DynamicInputTypes::Date, DynamicInputTypes::DateTime => 'date',
-            DynamicInputTypes::Time => 'date_format:H:i',
-            DynamicInputTypes::Boolean => 'boolean',
-            DynamicInputTypes::File => 'file',
-            default => 'string',
+            DynamicInputTypes::Email => ['email'],
+            DynamicInputTypes::Url => ['url'],
+            DynamicInputTypes::Number => ['numeric'],
+            DynamicInputTypes::Date, DynamicInputTypes::DateTime => ['date'],
+            DynamicInputTypes::Time => ['date_format:H:i'],
+            DynamicInputTypes::Boolean => ['boolean'],
+            DynamicInputTypes::File, DynamicInputTypes::Image => ['file'],
+            // #rgb or #rrggbb. The picker can only ever emit a valid hex, which is
+            // exactly why the rule has to exist: the request body is JSON.
+            DynamicInputTypes::Color => ['string', 'regex:/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/'],
+            DynamicInputTypes::Password => ['string', 'min:8'],
+            // One emoji: pictographic codepoints, plus the zero-width joiner, the
+            // variation selector and the skin-tone modifiers a single glyph is built
+            // from. Bounded, or "one emoji" is a free-text column.
+            DynamicInputTypes::Emoji => [
+                'string',
+                'max:16',
+                'regex:/^[\p{Extended_Pictographic}\x{200D}\x{FE0F}\x{1F3FB}-\x{1F3FF}\x{20E3}\x{0023}\x{002A}\x{0030}-\x{0039}]+$/u',
+            ],
+            default => ['string'],
         };
+    }
+
+    /**
+     * @deprecated Use {@see typeRules()}. Kept so an override in a consuming app keeps
+     *             compiling; it returns the first type rule only.
+     */
+    protected function typeRule(): string
+    {
+        return (string) ($this->typeRules()[0] ?? 'string');
     }
 
     /** Convert a (possibly bracketed) field name to a validation key: foo[bar][0][baz] → foo.bar.*.baz */

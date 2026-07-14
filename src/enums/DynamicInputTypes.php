@@ -4,17 +4,31 @@ namespace AriyaTech\DynamicUI\enums;
 enum DynamicInputTypes: string {
     case String = 'string';
     case Email = 'email';
+    /** Masked text input. */
+    case Password = 'password';
+    /** URL input; validates as `url`. */
+    case Url = 'url';
     case File = 'file';
+    /** Image upload (a `file` the frontend previews). */
+    case Image = 'image';
     case TextAria = 'textAria';
     case TextEditor = 'textEditor';
     case Number = 'number';
     case Color = 'color';
+    /**
+     * Legacy alias of {@see self::String} — the frontend renders both as a text input.
+     * `DynamicInput::text()` emits `String`; this case is kept only so existing
+     * payloads and any `->type(Text)` call keep working.
+     */
     case Text = 'text';
     case Boolean = 'boolean';
+    /** A dropdown. `multiple` is a FLAG on the field, not a separate type. */
     case Select = 'select';
     case Date = 'date';
     case DateTime = 'datetime-local';
     case Time = 'time';
+    /** Emoji picker; submits a single emoji — see Form\Inputs\EmojiInput. */
+    case Emoji = 'emoji';
     case Badge = 'badge';
     /** Table/card/tree CELL only: a flippable switch over a boolean. */
     case Toggle = 'toggle';

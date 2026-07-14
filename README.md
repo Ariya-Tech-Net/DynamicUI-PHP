@@ -208,7 +208,7 @@ Use `->items([...])` directly when the rows aren't models (`id`, `label`, and op
 ```php
 RatingInput::make('score', 'Rating')->max(5)->allowHalf();        // submits a number
 TagsInput::make('tags', 'Tags')->suggestions(['php','vue'])->maxTags(5);  // submits string[]
-RangeInput::make('discount', 'Discount')->range(0, 100)->step(5)->unit('%'); // submits a number
+RangeInput::make('discount', 'Discount')->bounds(0, 100)->step(5)->unit('%'); // submits a number
 SignatureInput::make('signature', 'Sign here')->height(200);      // submits a base64 PNG data URL
 ```
 

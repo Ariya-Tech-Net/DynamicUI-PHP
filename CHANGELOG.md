@@ -11,6 +11,60 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.1] — 2026-07-14
+
+### Added
+
+- **`DynamicInput::` is now a complete entry point to every form type.** Factories for
+  the types that previously had none — `image()`, `password()`, `url()`, `emoji()` — plus
+  delegating factories for the specialised inputs, which live in their own classes but no
+  longer have to be *found* before a form can be built: `select()`, `multiSelect()`,
+  `map()`, `rating()`, `tags()`, `range()`, `signature()`, `phone()`, `orderableList()`.
+  You no longer need to know which class backs which type.
+
+- **`EmojiInput`** (`DynamicInputTypes::Emoji`) — a picker; submits the glyph itself
+  (`"🍎"`), not a shortcode or a codepoint, so the value renders anywhere a string does.
+
+  > Store it in a **utf8mb4** column. MySQL's "utf8" is three bytes per character and
+  > cannot hold an emoji at all — the insert either throws or silently truncates the row
+  > at the emoji, depending on strict mode.
+
+### Fixed
+
+- **Validation rules were silently collapsing to `string` for several types.**
+  `typeRule()` returned a *single* rule, so any type needing more than one lost the rest:
+  a `color` field accepted `"banana"` and a `url` field accepted anything at all. It is now
+  `typeRules()`, returning a list, and covers every type:
+
+  | Type | Rules |
+  |---|---|
+  | `email` | `email` |
+  | `url` | `url` |
+  | `password` | `string`, `min:8` |
+  | `color` | `string`, `regex:/^#(?:[0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$/` |
+  | `emoji` | `string`, `max:16`, emoji codepoint `regex` |
+  | `number` | `numeric` |
+  | `date`, `datetime-local` | `date` |
+  | `time` | `date_format:H:i` |
+  | `boolean` | `boolean` |
+  | `file`, `image` | `file` |
+
+  `typeRule()` is kept as a deprecated shim so an override in a consuming app keeps
+  compiling.
+
+### Changed (small breaking)
+
+- **`RangeInput::range()` is now `RangeInput::bounds()`.** PHP forbids an instance method
+  and an inherited *static* method sharing a name, and `DynamicInput::range()` — the
+  factory that makes every type reachable from one place — wins the name.
+  `RangeInput::make('x','y')->range(0,100)` → `->bounds(0,100)`, or use
+  `DynamicInput::range('x','y',0,100)`.
+- **`DynamicInputTypes::MultiSelect` was removed** before anything emitted it: a
+  multi-select is `select` + `multiple: true`, which is what `SelectInput::multiple()`
+  has always sent. `Text` remains as a documented legacy alias of `String`.
+
+---
+
 ## [v1.1.0] — 2026-07-14
 
 The stable release of the `v1.1.0-beta.*` line. No code changes since `beta.3`; the beta
