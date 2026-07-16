@@ -45,5 +45,7 @@ enum DynamicInputTypes: string {
     case Signature = 'signature';
     /** International phone input; submits E.164 — see Form\Inputs\PhoneInput. */
     case Phone = 'phone';
+    /** Host-rendered component via the frontend #custom slot — see Form\Inputs\CustomComponentInput. */
+    case Custom = 'custom';
     case Hidden = 'hidden';
 }

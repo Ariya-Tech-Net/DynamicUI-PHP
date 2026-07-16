@@ -103,9 +103,19 @@ DynamicInput::textarea('notes', 'Notes');
 DynamicInput::textEditor('body', 'Body');   // rich-text / WYSIWYG → HTML string
 ```
 
-Factories: `text` `textarea` `textEditor` `email` `number` `date` `dateTime`
-`time` `boolean` `color` `file` (and `make($name, $label)` for the bare String default).
+Factories: `text` `textarea` `textEditor` `email` `password` `url` `number` `date`
+`dateTime` `time` `boolean` `color` `file` `image` `emoji` `rating` `tags` `range`
+`signature` `phone` `map` `select` `multiSelect` `orderableList` `customComponent`
+(and `make($name, $label)` for the bare String default). **`DynamicInput::` is a
+complete entry point** — every type in `DynamicInputTypes` has a factory, so you never
+have to know which class backs which type.
 `time` is a clock-only field (`HH:MM`, no date); its value validates as `date_format:H:i`.
+
+**`customComponent`** is the escape hatch — a field the server declares but the host
+renders through the frontend `#custom` slot:
+`DynamicInput::customComponent('coverage', __('Coverage'))->component('coverage-map')->componentProps([...])->value($v)`.
+It keeps its position in the form and its value submits under `name`. See
+[`NUXT_INTEGRATION.md`](NUXT_INTEGRATION.md) §2.13.
 
 > `textEditor` renders a rich-text / WYSIWYG editor; its submitted `value` is an
 > HTML string (so it validates as a string). Render it back on a show page with

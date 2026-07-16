@@ -235,6 +235,14 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return OrderableListInput::make($name, $label);
     }
 
+    /** A host-rendered field (the frontend #custom slot). @see CustomComponentInput */
+    public static function customComponent(string $name, string $label, ?string $component = null): CustomComponentInput
+    {
+        $input = CustomComponentInput::make($name, $label);
+
+        return $component ? $input->component($component) : $input;
+    }
+
     // ---------------------------------------------------------------------
     // Fluent setters.
     // ---------------------------------------------------------------------

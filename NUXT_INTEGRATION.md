@@ -525,6 +525,62 @@ an allow-list built from a database table would otherwise reintroduce it the mom
 someone inserted a row. Note the frontend must filter `onlyCountries` too: vue-tel-input
 ignores `ignoredCountries` entirely when an allow-list is set.
 
+### 2.12 Emoji (`type: "emoji"`)
+
+```jsonc
+{ "name": "icon", "type": "emoji", "label": "Icon", "multiple": false, "value": "🍎" }
+```
+
+Submits the **glyph itself** (`"🍎"`) — not a shortcode (`:apple:`) or a codepoint. It
+renders anywhere a string renders. `multiple: true` allows a short sequence.
+
+> Store it in a **utf8mb4** column. MySQL's "utf8" is three bytes per character and
+> cannot hold an emoji — the insert throws or silently truncates the row at it.
+
+### 2.13 Custom (`type: "custom"`)
+
+A field the **server declares** but the **host renders** — an escape hatch for anything
+the library has no built-in for.
+
+```jsonc
+{
+  "name": "coverage",
+  "type": "custom",
+  "label": "Coverage",
+  "component": "coverage-map",              // a free-form tag the host switches on
+  "componentProps": { "zones": [ … ] },     // arbitrary data for the host's component
+  "value": { "area": "…" }                  // seeds the field; anything JSON-serialisable
+}
+```
+
+The library renders **nothing** for it. It exposes a scoped `#custom` slot on
+`DynamicFormComponent` carrying the input, the current value, and an `update` callback:
+
+```vue
+<DynamicFormComponent :dynamic-form="form">
+  <template #custom="{ input, modelValue, update }">
+    <CoverageMap
+      v-if="input.component === 'coverage-map'"
+      :model-value="modelValue"
+      v-bind="input.componentProps"
+      @update:model-value="update" />
+  </template>
+</DynamicFormComponent>
+```
+
+Two guarantees a plain host-inserted component could not give:
+
+- **Order.** It renders inline at its position in the server-declared input list — a
+  custom field sits exactly where `->add()` put it, between two normal fields if that is
+  where the server placed it.
+- **Submit.** Whatever the host reports through `update` is written to the form data
+  under the field's `name` and submitted with the form, like any other input.
+
+The value can be anything, and the library does not interpret it. Validate it in your
+FormRequest as the shape you expect — "anything on the wire" is still client-supplied.
+(Custom fields render at the **top level** of a form; they are not supported inside a
+repeatable container yet.)
+
 ---
 
 ## 3. Tables — the `DynamicTable` shape

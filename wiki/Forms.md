@@ -43,7 +43,9 @@ public function rules(): array
 | **`range`** | `range` | a number |
 | **`signature`** | `signature` | a base64 PNG data URL |
 | **`phone`** | `phone` | **E.164** — `"+963931234567"` |
+| **`emoji`** | `emoji` | the glyph itself — `"🍎"` |
 | **`orderableList`** | `orderable_list` | `[{id, index}]` |
+| **`customComponent`** | `custom` | anything — the host renders it (see below) |
 
 ---
 
@@ -120,6 +122,54 @@ touch.
 Reordering is **not drag-only**: every row has move up/down buttons. HTML5 drag-and-drop
 does not fire on touch, so a drag-only list is unusable on a phone and unreachable from a
 keyboard.
+
+### `customComponent` — the server declares it, the host renders it
+
+The escape hatch. When the library has no built-in for a field, the server still
+declares it — in order, with a value — and the host fills a slot:
+
+```php
+DynamicInput::customComponent('coverage', __('Coverage'))
+    ->component('coverage-map')                 // a tag the host switches on
+    ->componentProps(['zones' => $store->zones]) // arbitrary data for it
+    ->value($store->area);
+```
+
+```vue
+<DynamicFormComponent :dynamic-form="form">
+  <template #custom="{ input, modelValue, update }">
+    <CoverageMap
+      v-if="input.component === 'coverage-map'"
+      :model-value="modelValue"
+      v-bind="input.componentProps"
+      @update:model-value="update" />
+  </template>
+</DynamicFormComponent>
+```
+
+Two things it guarantees that a plain host-inserted component cannot:
+
+- **Order** — it renders inline at its position in the server's input list, so a custom
+  field sits exactly where `->add()` put it, between two normal fields if that's where it
+  was placed.
+- **Submit** — whatever the host reports through `update` is written under the field's
+  `name` and submitted with the form, like any input.
+
+The value can be anything; the library doesn't interpret it. Validate it in your
+FormRequest — client-supplied is client-supplied. (Top-level fields only; not yet
+supported inside a repeatable container.)
+
+### `emoji` — submits the glyph
+
+```php
+DynamicInput::emoji('icon', __('Icon'));   // → "🍎"
+```
+
+A searchable picker (~500 glyphs, inlined — not a 1–2 MB emoji package). Submits the
+glyph itself, so it renders in a cell, tree node or show field with no decoding.
+
+> **Use a `utf8mb4` column.** MySQL's "utf8" is three bytes/char and cannot hold an
+> emoji — the insert throws or truncates the row at it.
 
 ### `tags` vs `multiSelect`
 

@@ -11,6 +11,19 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.2] — 2026-07-14
+
+### Added
+
+- **`CustomComponentInput`** (`DynamicInputTypes::Custom`) — a field the server declares
+  but the host renders. `DynamicInput::customComponent($name, $label, $component)` +
+  `->component()` / `->componentProps()`. The frontend renders it through a scoped `#custom`
+  slot at the field's declared position, and its value submits under `name` like any input.
+  Emits `component` + `componentProps`; validates presence only (the value can be anything —
+  constrain it in your FormRequest). See NUXT_INTEGRATION §2.13.
+
+  `DynamicInput::` now covers **every** form type in the enum, custom included.
+
 ## [v1.1.1] — 2026-07-14
 
 ### Fixed
