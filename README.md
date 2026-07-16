@@ -36,7 +36,8 @@ app/DynamicUI/
 │   └── SerializesToJson.php       # toArray() ⇒ JsonSerializable + toJson(), shared by every DTO
 ├── enums/
 │   ├── DynamicInputTypes.php      # string|email|file|textAria|textEditor|number|color|text|boolean|select|date|datetime-local|time|badge|map
-│   │                              #   |orderable_list|rating|tags|range|signature|hidden  + toggle (a CELL renderer only)
+│   │                              #   |orderable_list|rating|tags|list|range|signature|phone|emoji|custom|hidden
+│   │                              #   + toggle (a CELL renderer only)
 │   ├── CardSlot.php               # title|subtitle|image|badge|body|footer|hidden — where a column lands on a card
 │   ├── ShowFieldType.php          # text|number|money|boolean|date|datetime|badge|link|image|email|phone|color|tags|rating|html|map (show fields)
 │   ├── BadgeColor.php             # background/text colour pairs for badges (tables & show)
@@ -58,7 +59,11 @@ app/DynamicUI/
 │   │       ├── OrderableListInput.php # drag-sortable list → submits [{id, index}]
 │   │       ├── RatingInput.php        # star rating → submits a number
 │   │       ├── TagsInput.php          # free-text chips → submits string[]
+│   │       ├── ListInput.php          # a list of single values (features[]) → submits an array
 │   │       ├── RangeInput.php         # slider → submits a number
+│   │       ├── EmojiInput.php         # emoji picker → submits the glyph
+│   │       ├── PhoneInput.php         # international phone → submits E.164
+│   │       ├── CustomComponentInput.php # host-rendered field (the #custom slot)
 │   │       └── SignatureInput.php     # signature pad → submits a base64 PNG data URL
 │   ├── Table/
 │   │   ├── DynamicTable.php           # the whole table: columns + meta (default sort, page size)
@@ -104,12 +109,19 @@ DynamicInput::textEditor('body', 'Body');   // rich-text / WYSIWYG → HTML stri
 ```
 
 Factories: `text` `textarea` `textEditor` `email` `password` `url` `number` `date`
-`dateTime` `time` `boolean` `color` `file` `image` `emoji` `rating` `tags` `range`
+`dateTime` `time` `boolean` `color` `file` `image` `emoji` `rating` `tags` `list` `range`
 `signature` `phone` `map` `select` `multiSelect` `orderableList` `customComponent`
 (and `make($name, $label)` for the bare String default). **`DynamicInput::` is a
 complete entry point** — every type in `DynamicInputTypes` has a factory, so you never
 have to know which class backs which type.
 `time` is a clock-only field (`HH:MM`, no date); its value validates as `date_format:H:i`.
+
+**`list`** is the `features[]` / `names[]` field — a column of input rows submitting a
+plain array of scalars: `DynamicInput::list('features', __('Features'))`. Use
+`->itemType(DynamicInputTypes::Number)`, `->maxItems(10)`, `->minItems(1)` as needed, and
+cast the column (`protected $casts = ['features' => 'array']`). It differs from `tags`:
+tags are deduped chips for short keywords, a list is real input boxes for content, keeps
+duplicates, and its order is data. See [`NUXT_INTEGRATION.md`](NUXT_INTEGRATION.md) §2.14.
 
 **`customComponent`** is the escape hatch — a field the server declares but the host
 renders through the frontend `#custom` slot:

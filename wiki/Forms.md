@@ -39,7 +39,8 @@ public function rules(): array
 | `map` | `map` | **two** keys: `latField` + `lngField` |
 | **`emoji`** | `emoji` | the glyph itself — `"🍎"` |
 | **`rating`** | `rating` | a number |
-| **`tags`** | `tags` | `string[]` |
+| **`tags`** | `tags` | `string[]` — deduped chips |
+| **`list`** | `list` | an array of scalars — `features[]` |
 | **`range`** | `range` | a number |
 | **`signature`** | `signature` | a base64 PNG data URL |
 | **`phone`** | `phone` | **E.164** — `"+963931234567"` |
@@ -171,13 +172,45 @@ glyph itself, so it renders in a cell, tree node or show field with no decoding.
 > **Use a `utf8mb4` column.** MySQL's "utf8" is three bytes/char and cannot hold an
 > emoji — the insert throws or truncates the row at it.
 
-### `tags` vs `multiSelect`
+### `list` — the `features[]` field
+
+A column of input rows submitting a plain array of scalars:
+
+```php
+DynamicInput::list('features', __('Features'))->value($product->features);
+DynamicInput::list('prices', __('Prices'))->itemType(DynamicInputTypes::Number)->maxItems(5);
+```
+
+```jsonc
+{ "features": ["Fast delivery", "Cold storage", "24/7 support"] }
+```
+
+```php
+protected $casts = ['features' => 'array'];   // the column is JSON
+```
+
+Blank rows are **never submitted** — an empty row is the affordance for typing the next
+item, so sending it would put `""` in the column and let `required` pass on a list nobody
+filled in. Order is data (rows carry move up/down), and duplicates are kept.
+
+### Three array fields — which one?
+
+`tags`, `list` and `orderableList` all submit arrays. They are not interchangeable:
+
+| | `tags` | `list` | `orderableList` |
+|---|---|---|---|
+| Submits | `string[]` | array of scalars | `[{id, index}]` |
+| UI | chips, typed inline | input rows | drag to reorder |
+| For | short keywords | **content** — sentences you edit in place | reordering **existing** records |
+| Duplicates | deduped | kept | n/a |
+| Order | incidental | **data** | **the whole point** |
 
 `tags` is for values the user **invents**; `suggestions` are hints, not a constraint. When
 the options are known, use `multiSelect`.
 
-`maxLength` is enforced **per element** server-side — the widget caps what can be *typed*,
-but the value is an array in the request body and a client can post a 10MB string.
+For all of them, `maxLength` is enforced **per element** server-side — the widget caps what
+can be *typed*, but the value is an array in the request body and a client can post a 10MB
+string.
 
 ---
 

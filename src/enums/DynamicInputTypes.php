@@ -39,6 +39,12 @@ enum DynamicInputTypes: string {
     case Rating = 'rating';
     /** Free-text chips; submits an array of strings — see Form\Inputs\TagsInput. */
     case Tags = 'tags';
+    /**
+     * A list of single values (`features[]`); submits an array of scalars — see
+     * Form\Inputs\ListInput. Named ListField, not List: `List` alone reads as the
+     * language construct at a glance, and this is the one that shows up in stack traces.
+     */
+    case ListField = 'list';
     /** Slider; submits a number — see Form\Inputs\RangeInput. */
     case Range = 'range';
     /** Signature pad; submits a base64 PNG data URL — see Form\Inputs\SignatureInput. */

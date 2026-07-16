@@ -15,6 +15,19 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ### Added
 
+- **`ListInput`** (`DynamicInputTypes::ListField`, `DynamicInput::list()`) — the
+  `features[]` / `names[]` field, submitting a plain array of scalars.
+  `->itemType(DynamicInputTypes::Number)` / `->minItems()` / `->maxItems()` /
+  `->maxLength()`. Cast the column: `protected $casts = ['features' => 'array']`.
+
+  Distinct from `TagsInput` despite both submitting arrays: tags are deduped chips for
+  short keywords, a list is real input rows for content, keeps duplicates, and its order
+  is data. Keywords ⇒ tags, content ⇒ list.
+
+  `maxLength` is validated **per element** and `maxItems` server-side — the widget caps
+  what a user can type and how many rows the add button offers; `curl` respects neither.
+  See NUXT_INTEGRATION §2.14.
+
 - **`CustomComponentInput`** (`DynamicInputTypes::Custom`) — a field the server declares
   but the host renders. `DynamicInput::customComponent($name, $label, $component)` +
   `->component()` / `->componentProps()`. The frontend renders it through a scoped `#custom`

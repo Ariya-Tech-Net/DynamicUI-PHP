@@ -211,6 +211,17 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return TagsInput::make($name, $label);
     }
 
+    /**
+     * A list of single values (`features[]`); submits an array of scalars. @see ListInput
+     *
+     * `list` is a PHP language construct, but PHP 7+ allows reserved words as method
+     * names, so this reads exactly as it should at the call site.
+     */
+    public static function list(string $name, string $label): ListInput
+    {
+        return ListInput::make($name, $label);
+    }
+
     /** A slider; submits a number. @see RangeInput */
     public static function range(string $name, string $label, float $min = 0, float $max = 100): RangeInput
     {

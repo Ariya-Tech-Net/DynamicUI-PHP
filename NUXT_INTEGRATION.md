@@ -581,6 +581,53 @@ FormRequest as the shape you expect — "anything on the wire" is still client-s
 (Custom fields render at the **top level** of a form; they are not supported inside a
 repeatable container yet.)
 
+### 2.14 List (`type: "list"`)
+
+The classic `features[]` / `names[]` field — a column of input rows that submits a plain
+**array of scalars**:
+
+```jsonc
+{
+  "name": "features",
+  "type": "list",
+  "label": "Features",
+  "itemType": "string",      // "string" (default) | "number" | "email" | "url" | "textAria"
+  "minItems": 1,
+  "maxItems": 10,
+  "maxLength": 255,          // per ROW
+  "addLabel": "Add feature", // optional; else the frontend's translated default
+  "value": ["Fast delivery", "Cold storage"]
+}
+```
+
+```jsonc
+// submits
+{ "features": ["Fast delivery", "Cold storage", "24/7 support"] }
+```
+
+**`list` vs `tags` (§2.8)** — they both submit `string[]`, so pick by the content:
+
+| | `tags` | `list` |
+|---|---|---|
+| UI | chips, typed inline (Enter/comma) | a column of real input boxes, one per row |
+| For | short keywords | sentences / content you edit in place |
+| Duplicates | deduped | allowed |
+| Order | incidental | **data** (rows carry move up/down) |
+
+Blank rows are **not** submitted: an empty row is the affordance for typing the next
+item, so sending it would put `""` in the column and let `required` pass on a list the
+user never filled in.
+
+`maxLength` is enforced **per element** server-side, and `maxItems` too — the widget caps
+what a user can type and how many rows the add button offers, but the value is an array
+in the request body and `curl` respects neither.
+
+Cast it on the model — the column is JSON:
+
+```php
+protected $casts = ['features' => 'array'];
+```
+
 ---
 
 ## 3. Tables — the `DynamicTable` shape
