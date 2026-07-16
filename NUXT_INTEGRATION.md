@@ -576,6 +576,24 @@ Two guarantees a plain host-inserted component could not give:
 - **Submit.** Whatever the host reports through `update` is written to the form data
   under the field's `name` and submitted with the form, like any other input.
 
+The slot reaches a custom field **wherever the form is rendered**, not only in a plain
+single form. In a **tabbed form** (§7) every tab body is its own `DynamicFormComponent` and
+the slot is forwarded into each one, so pass `#custom` to the outer component exactly as
+above. A **show page's action form** (§6.4) is rendered by `DynamicShowComponent` itself,
+so there is no inner form for the host to hand a slot to — give it to the show component:
+
+```vue
+<DynamicShowComponent :show="show">
+  <template #custom="{ input, modelValue, update }">
+    <CoverageMap
+      v-if="input.component === 'coverage-map'"
+      :model-value="modelValue"
+      v-bind="input.componentProps"
+      @update:model-value="update" />
+  </template>
+</DynamicShowComponent>
+```
+
 The value can be anything, and the library does not interpret it. Validate it in your
 FormRequest as the shape you expect — "anything on the wire" is still client-supplied.
 (Custom fields render at the **top level** of a form; they are not supported inside a

@@ -11,6 +11,21 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.3-beta] — 2026-07-17
+
+### Documentation
+
+- **`CustomComponentInput` — where the host's `#custom` slot goes.** No server-side change:
+  this release only syncs the shared contract with the frontend counterpart
+  (`@ariyatech/dynamic-ui` 1.1.3-beta), which fixes custom fields rendering nothing in
+  tabbed forms and in a show page's action form.
+
+  A field declared with `DynamicInput::customComponent()` now renders in both. Nothing
+  changes for a host passing `#custom` to `DynamicFormComponent` — including a tabbed form,
+  where the slot is forwarded into every tab. The exception is a show page's action form
+  (§6.4): `DynamicShowComponent` renders that modal itself, so the slot goes on
+  `DynamicShowComponent`. See NUXT_INTEGRATION §2.13.
+
 ## [v1.1.2] — 2026-07-14
 
 ### Added

@@ -27,6 +27,11 @@ use AriyaTech\DynamicUI\enums\DynamicInputTypes;
  *     </template>
  *   </DynamicFormComponent>
  *
+ * The slot follows the form wherever it renders: a tabbed form forwards it into every tab,
+ * so the snippet above is unchanged. A show page's action form is rendered by
+ * DynamicShowComponent itself, so that host has no inner form to reach and puts `#custom`
+ * on <DynamicShowComponent> instead.
+ *
  * Two things it guarantees, which a plain host-inserted component could not:
  *
  *   • ORDER. It renders inline at its position in the server-declared input list, so a

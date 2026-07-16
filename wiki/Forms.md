@@ -156,6 +156,23 @@ Two things it guarantees that a plain host-inserted component cannot:
 - **Submit** — whatever the host reports through `update` is written under the field's
   `name` and submitted with the form, like any input.
 
+The slot reaches the field wherever the form is rendered. A **tabbed form** forwards it
+into every tab, so the snippet above is unchanged. A **show page's action form** is
+rendered by `DynamicShowComponent` itself, so there's no inner form to hand a slot to —
+pass it to the show component instead:
+
+```vue
+<DynamicShowComponent :show="show">
+  <template #custom="{ input, modelValue, update }">
+    <CoverageMap
+      v-if="input.component === 'coverage-map'"
+      :model-value="modelValue"
+      v-bind="input.componentProps"
+      @update:model-value="update" />
+  </template>
+</DynamicShowComponent>
+```
+
 The value can be anything; the library doesn't interpret it. Validate it in your
 FormRequest — client-supplied is client-supplied. (Top-level fields only; not yet
 supported inside a repeatable container.)
