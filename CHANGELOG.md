@@ -11,14 +11,16 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
-## [v1.1.3-beta] — 2026-07-17
+## [v1.1.3] — 2026-07-21
 
 ### Documentation
 
 - **`CustomComponentInput` — where the host's `#custom` slot goes.** No server-side change:
   this release only syncs the shared contract with the frontend counterpart
-  (`@ariyatech/dynamic-ui` 1.1.3-beta), which fixes custom fields rendering nothing in
-  tabbed forms and in a show page's action form.
+  (`@ariyatech/dynamic-ui` 1.1.3), which fixes custom fields rendering nothing in
+  tabbed forms and in a show page's action form. That counterpart release also carries
+  mobile-layout fixes (tree columns no longer clipped; forms and show pages sit closer to
+  the screen edge) — all frontend-only, with no backend change.
 
   A field declared with `DynamicInput::customComponent()` now renders in both. Nothing
   changes for a host passing `#custom` to `DynamicFormComponent` — including a tabbed form,
