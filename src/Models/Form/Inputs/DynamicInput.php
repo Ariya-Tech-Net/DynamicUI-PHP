@@ -323,6 +323,18 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return [$this->ruleKey() => $this->baseRules()];
     }
 
+    /**
+     * The raw request field name(s) this input submits — the keys a client (e.g.
+     * Postman) puts in the request body. Almost always the single `name`; inputs
+     * that write more than one key (a {@see MapInput} → lat + lng) override this.
+     *
+     * @return string[]
+     */
+    public function formRequestNames(): array
+    {
+        return [$this->name];
+    }
+
     protected function baseRules(): array
     {
         return array_merge(

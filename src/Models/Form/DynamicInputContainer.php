@@ -95,6 +95,26 @@ class DynamicInputContainer implements Arrayable, JsonSerializable {
     }
 
     /**
+     * The submitted field names of every contained field/sub-container (already
+     * rebased to their bracketed `group[i][field]` form for repeatables).
+     *
+     * @return string[]
+     */
+    public function formRequestNames(): array
+    {
+        $names = [];
+        foreach ($this->inputs as $input)
+        {
+            if ($input instanceof DynamicInput || $input instanceof DynamicInputContainer)
+            {
+                $names = array_merge($names, $input->formRequestNames());
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * Build the right input class for a field definition.
      *
      * A definition that is a select (either by {@see DynamicInputTypes::Select}

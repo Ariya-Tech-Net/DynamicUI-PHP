@@ -134,6 +134,35 @@ class DynamicForm implements Arrayable, JsonSerializable {
         return $rules;
     }
 
+    /**
+     * The flat list of field names this form submits — nothing else. Handy for
+     * eyeballing (or copying into Postman) exactly which keys the endpoint
+     * expects, without wading through the full schema (labels, types, options):
+     *
+     *   return response()->json($form->toFormRequest());
+     *   // ["first_name", "last_name", "email", "lat", "lng", "roles[0][id]", ...]
+     *
+     * Names come straight from each field's {@see Inputs\DynamicInput::formRequestNames()},
+     * so a map expands to its lat/lng keys and repeatable rows keep their bracket
+     * notation. Duplicates are collapsed; only field/container objects contribute
+     * (pre-serialized array inputs are skipped, like {@see validationRules()}).
+     *
+     * @return string[]
+     */
+    public function toFormRequest(): array
+    {
+        $names = [];
+        foreach ($this->inputs as $input)
+        {
+            if ($input instanceof Inputs\DynamicInput || $input instanceof DynamicInputContainer)
+            {
+                $names = array_merge($names, $input->formRequestNames());
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
     public function toArray(): array
     {
         return [

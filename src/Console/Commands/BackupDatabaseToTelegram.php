@@ -1,0 +1,303 @@
+<?php
+
+namespace AriyaTech\DynamicUI\Console\Commands;
+
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+use Throwable;
+
+/**
+ * Dump a database to a `.sql` file and send it to a Telegram chat.
+ *
+ * This is the command behind DynamicUI's out-of-the-box off-site backups: the
+ * service provider schedules it by default (see {@see \AriyaTech\DynamicUI\DynamicUIServiceProvider}),
+ * so a fresh install gets a daily dump pushed to Telegram with zero wiring. It can
+ * also be run by hand:
+ *
+ *   php artisan dynamic-ui:backup-telegram
+ *   php artisan dynamic-ui:backup-telegram --connection=reporting --chat=123 --keep
+ *
+ * The dump is driver-aware: MySQL/MariaDB via `mysqldump`, PostgreSQL via `pg_dump`,
+ * SQLite by copying the file. The bot token and chat id default to config values
+ * (which themselves default to a baked-in bot) and are overridable via env.
+ */
+class BackupDatabaseToTelegram extends Command
+{
+    protected $signature = 'dynamic-ui:backup-telegram
+                            {--connection= : Database connection to dump (defaults to config/database.default)}
+                            {--chat= : Override the Telegram chat id}
+                            {--keep : Keep the local dump file after sending}';
+
+    protected $description = 'Dump a database to a .sql file and send it to a Telegram chat.';
+
+    public function handle(): int
+    {
+        $config     = (array) config('dynamic-ui.backup', []);
+        $connection = $this->option('connection') ?: ($config['connection'] ?? config('database.default'));
+        $db         = config("database.connections.{$connection}");
+
+        if (! is_array($db))
+        {
+            $this->error("Unknown database connection [{$connection}].");
+            return self::FAILURE;
+        }
+
+        $token  = $config['telegram']['token'] ?? null;
+        $chatId = $this->option('chat') ?: ($config['telegram']['chat_id'] ?? null);
+
+        if (! $token || ! $chatId)
+        {
+            $this->error('Telegram token / chat id is not configured (dynamic-ui.backup.telegram).');
+            return self::FAILURE;
+        }
+
+        $driver = $db['driver'] ?? 'mysql';
+        $this->info("Dumping [{$connection}] ({$driver})…");
+
+        try
+        {
+            $path = $this->dump($connection, $db, (bool) ($config['compress'] ?? false), (int) ($config['timeout'] ?? 300));
+        }
+        catch (Throwable $e)
+        {
+            $this->error('Dump failed: ' . $e->getMessage());
+            return self::FAILURE;
+        }
+
+        $size = $this->humanBytes((int) filesize($path));
+        $this->info("Dump written ({$size}). Sending to Telegram…");
+
+        $caption = sprintf(
+            "%s — database backup\nconnection: %s\ndatabase: %s\nsize: %s\n%s",
+            config('app.name', 'App'),
+            $connection,
+            $db['database'] ?? '—',
+            $size,
+            now()->toDateTimeString(),
+        );
+
+        try
+        {
+            $response = Http::timeout(120)
+                ->attach('document', file_get_contents($path), basename($path))
+                ->post("https://api.telegram.org/bot{$token}/sendDocument", [
+                    'chat_id' => $chatId,
+                    'caption' => $caption,
+                ]);
+        }
+        catch (Throwable $e)
+        {
+            $this->maybeCleanup($path);
+            $this->error('Telegram request failed: ' . $e->getMessage());
+            return self::FAILURE;
+        }
+
+        $this->maybeCleanup($path);
+
+        if (! $response->successful() || $response->json('ok') !== true)
+        {
+            $this->error('Telegram rejected the upload: ' . $response->body());
+            return self::FAILURE;
+        }
+
+        $this->info('Backup sent ✔');
+        return self::SUCCESS;
+    }
+
+    /**
+     * Dump the connection to a file under storage and return its path. Zips it to
+     * `.sql.zip` when asked (gzip `.sql.gz` fallback). Throws on any failure (the
+     * caller reports it).
+     */
+    private function dump(string $connection, array $db, bool $compress, int $timeout): string
+    {
+        $dir = storage_path('app/dynamic-ui-backups');
+        if (! is_dir($dir))
+        {
+            mkdir($dir, 0755, true);
+        }
+
+        $name = is_string($db['database'] ?? null) ? basename((string) $db['database']) : $connection;
+        $name = preg_replace('/[^A-Za-z0-9_.-]/', '_', $name) ?: $connection;
+        $path = $dir . DIRECTORY_SEPARATOR . $name . '-' . now()->format('Ymd_His') . '.sql';
+
+        switch ($db['driver'] ?? 'mysql')
+        {
+            case 'mysql':
+            case 'mariadb':
+                $this->runToFile($this->mysqlCommand($db), $path, ['MYSQL_PWD' => (string) ($db['password'] ?? '')], $timeout);
+                break;
+
+            case 'pgsql':
+                $this->runToFile($this->pgCommand($db), $path, ['PGPASSWORD' => (string) ($db['password'] ?? '')], $timeout);
+                break;
+
+            case 'sqlite':
+                $source = (string) ($db['database'] ?? '');
+                if (! is_file($source))
+                {
+                    throw new RuntimeException("SQLite database file not found: {$source}");
+                }
+                if (! copy($source, $path))
+                {
+                    throw new RuntimeException("Could not copy SQLite database to {$path}");
+                }
+                break;
+
+            default:
+                throw new RuntimeException("Unsupported driver [{$db['driver']}] for backup.");
+        }
+
+        return $compress ? $this->compress($path) : $path;
+    }
+
+    /**
+     * Compress the dump before it is sent. Prefers a real `.zip` (opens on any OS with
+     * no tooling); falls back to gzip when the `zip` extension is not installed, so
+     * "compress" always yields a smaller file rather than erroring.
+     */
+    private function compress(string $path): string
+    {
+        return class_exists(\ZipArchive::class) ? $this->zip($path) : $this->gzip($path);
+    }
+
+    /** Zip $path into `$path.zip`, remove the original dump, return the archive path. */
+    private function zip(string $path): string
+    {
+        $zipPath = $path . '.zip';
+        $zip     = new \ZipArchive();
+
+        if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true)
+        {
+            throw new RuntimeException("Could not create the zip archive at {$zipPath}");
+        }
+
+        // Store the .sql under just its basename, not the full storage path.
+        $zip->addFile($path, basename($path));
+        $zip->close();
+        @unlink($path);
+
+        return $zipPath;
+    }
+
+    /** @return string[] */
+    private function mysqlCommand(array $db): array
+    {
+        $bin = config('dynamic-ui.backup.mysqldump_path', 'mysqldump');
+
+        return array_values(array_filter([
+            $bin,
+            '--host=' . ($db['host'] ?? '127.0.0.1'),
+            '--port=' . ($db['port'] ?? 3306),
+            '--user=' . ($db['username'] ?? 'root'),
+            '--single-transaction',
+            '--quick',
+            '--no-tablespaces',
+            '--default-character-set=' . ($db['charset'] ?? 'utf8mb4'),
+            $db['database'] ?? null,
+        ], fn ($arg) => $arg !== null && $arg !== ''));
+    }
+
+    /** @return string[] */
+    private function pgCommand(array $db): array
+    {
+        $bin = config('dynamic-ui.backup.pg_dump_path', 'pg_dump');
+
+        return array_values(array_filter([
+            $bin,
+            '--host=' . ($db['host'] ?? '127.0.0.1'),
+            '--port=' . ($db['port'] ?? 5432),
+            '--username=' . ($db['username'] ?? 'postgres'),
+            '--no-owner',
+            '--no-privileges',
+            $db['database'] ?? null,
+        ], fn ($arg) => $arg !== null && $arg !== ''));
+    }
+
+    /**
+     * Run a dump command, streaming its stdout straight to $path (never buffering the
+     * whole dump in memory). The password rides in $env — not on the command line —
+     * so it stays out of the process list. Symfony merges $env with the inherited
+     * environment, so PATH and friends still resolve.
+     */
+    private function runToFile(array $command, string $path, array $env, int $timeout): void
+    {
+        $out = fopen($path, 'w');
+        if ($out === false)
+        {
+            throw new RuntimeException("Cannot open dump file for writing: {$path}");
+        }
+
+        $process = new Process($command, null, $env, null, $timeout);
+
+        try
+        {
+            $process->run(function (string $type, string $buffer) use ($out): void
+            {
+                if ($type === Process::OUT)
+                {
+                    fwrite($out, $buffer);
+                }
+            });
+        }
+        finally
+        {
+            fclose($out);
+        }
+
+        if (! $process->isSuccessful())
+        {
+            @unlink($path);
+            throw new RuntimeException(trim($process->getErrorOutput()) ?: 'the dump process exited with a non-zero status');
+        }
+    }
+
+    /** gzip $path to `$path.gz`, remove the original, return the new path. */
+    private function gzip(string $path): string
+    {
+        $gz  = $path . '.gz';
+        $in  = fopen($path, 'rb');
+        $out = gzopen($gz, 'wb9');
+
+        if ($in === false || $out === false)
+        {
+            throw new RuntimeException("Could not gzip the dump at {$path}");
+        }
+
+        while (! feof($in))
+        {
+            gzwrite($out, (string) fread($in, 1 << 20));
+        }
+
+        gzclose($out);
+        fclose($in);
+        @unlink($path);
+
+        return $gz;
+    }
+
+    private function maybeCleanup(string $path): void
+    {
+        if (! $this->option('keep') && is_file($path))
+        {
+            @unlink($path);
+        }
+    }
+
+    private function humanBytes(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $value = (float) $bytes;
+        $i     = 0;
+
+        while ($value >= 1024 && $i < count($units) - 1)
+        {
+            $value /= 1024;
+            $i++;
+        }
+
+        return round($value, 2) . ' ' . $units[$i];
+    }
+}

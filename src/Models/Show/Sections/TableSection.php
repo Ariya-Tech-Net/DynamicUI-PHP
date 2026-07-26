@@ -26,6 +26,14 @@ class TableSection implements ShowSection, JsonSerializable {
 
     use SerializesToJson;
 
+    /**
+     * Reserved row key: a hex colour ('#rgb' or '#rrggbb') that tints THAT row's
+     * background in the rendered table. Absent (or not a valid hex) → the row keeps
+     * the default surface. Set it via {@see row()}'s `$color` argument, or include
+     * the key yourself when building rows in bulk with {@see rows()}.
+     */
+    public const ROW_COLOR_KEY = '_row_color';
+
     /** @var ShowColumn[] */
     public array $columns = [];
     /** @var array<int, array<string, mixed>> */
@@ -65,8 +73,17 @@ class TableSection implements ShowSection, JsonSerializable {
         return $this;
     }
 
-    public function row(array $row): self
+    /**
+     * Append one row. Pass a hex `$color` (e.g. '#fef2f2') to tint that row's
+     * background; omit it (or pass null) to keep the default surface. The colour
+     * rides on the reserved {@see ROW_COLOR_KEY} the frontend reads.
+     */
+    public function row(array $row, ?string $color = null): self
     {
+        if ($color !== null)
+        {
+            $row[self::ROW_COLOR_KEY] = $color;
+        }
         $this->rows[] = $row;
         return $this;
     }

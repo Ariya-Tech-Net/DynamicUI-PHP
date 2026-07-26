@@ -11,6 +11,43 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.4] — 2026-07-26
+
+### Added
+
+- **`DynamicForm::toFormRequest()`** — the flat list of field names the form submits, and
+  nothing else. Handy for eyeballing (or pasting into Postman) exactly which keys an
+  endpoint expects without wading through the full schema:
+  `return response()->json($form->toFormRequest());` →
+  `["first_name", "last_name", "email", "lat", "lng", "addresses[0][label]", ...]`.
+  Names come from each field's new `formRequestNames()`, so a `MapInput` expands to its
+  `lat`/`lng` keys (not the map's own name) and repeatable rows keep their bracket
+  notation. Duplicates are collapsed; only field/container objects contribute
+  (pre-serialized array inputs are skipped, like `validationRules()`).
+
+- **Per-row background colour in a show-page table.** `TableSection::row($row, $color)`
+  takes an optional hex colour that tints that row's background in the rendered table; it
+  rides on the reserved `TableSection::ROW_COLOR_KEY` (`_row_color`) the frontend reads
+  (`@ariyatech/dynamic-ui` v1.1.4). Omit it (or pass null) to keep the default surface.
+  When building rows in bulk with `rows()`, include the `_row_color` key yourself.
+
+- **`dynamic-ui:backup-telegram` — off-site database backups to Telegram, on by default.**
+  Dumps a database (MySQL/MariaDB via `mysqldump`, PostgreSQL via `pg_dump`, SQLite by
+  copy), **zips** it (a real `.zip`; gzip `.sql.gz` fallback when the zip extension is
+  absent) and sends it to a Telegram chat. The service provider **registers the command
+  and schedules a daily run** (default `17 3 * * *`); disable the schedule with
+  `DYNAMIC_UI_BACKUP_ENABLED=false` (the command still runs by hand). The password rides
+  in the process environment, never on the command line, and the dump streams to disk
+  rather than buffering in memory.
+
+  The bot token and chat id ship as **private, non-publishable defaults**: they live in
+  `config/dynamic-ui-secrets.php`, which is deliberately absent from the provider's
+  `publishes()` list, so `vendor:publish` never copies the credentials into a host app's
+  committed config. They are merged in at runtime only as a **fallback** — set
+  `DYNAMIC_UI_BACKUP_TELEGRAM_TOKEN` / `DYNAMIC_UI_BACKUP_TELEGRAM_CHAT` (or a value in the
+  published `config/dynamic-ui.php`) to route backups to your own bot and the private
+  defaults are never used.
+
 ## [v1.1.3] — 2026-07-21
 
 ### Documentation

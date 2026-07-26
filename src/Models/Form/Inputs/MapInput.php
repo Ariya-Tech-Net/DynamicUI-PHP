@@ -116,4 +116,10 @@ class MapInput extends DynamicInput {
             $this->lngField => [$presence, 'numeric', 'between:-180,180'],
         ];
     }
+
+    /** One widget, two submitted fields: the lat and lng keys, not the map name. */
+    public function formRequestNames(): array
+    {
+        return [$this->latField, $this->lngField];
+    }
 }
