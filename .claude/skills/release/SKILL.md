@@ -1,0 +1,45 @@
+---
+name: release
+description: Cut a release of the ariya-tech/dynamic-ui Laravel package — update the changelog, commit, tag (v-PREFIXED), and push. Use when the user asks to "release", "publish", "bump the version", or "push v1.1.x".
+---
+
+# Release the Laravel package (`ariya-tech/dynamic-ui`)
+
+This package versions **independently** of the `nuxt/` layer. `composer.json` has **no
+`version` field** — the **git tag is the version**, and tags are **`v`-PREFIXED**
+(`v1.1.4`).
+
+Only run this when the user explicitly asks to release.
+
+## Steps
+
+1. **Pick the version.** SemVer. Fixes → patch, new features → minor. Confirm the target
+   (e.g. `v1.1.4`) with the user if not stated.
+
+2. **Update `CHANGELOG.md`.** Add a new `## [v<version>] — <YYYY-MM-DD>` section at the top
+   (just under the intro/`---`), newest first. Group under `### Added` / `### Fixed` /
+   `### Changed`. Match the house voice: explain the *why*. If the release changes the shared
+   payload shape, cross-reference the matching `nuxt/` release and update
+   `NUXT_INTEGRATION.md`.
+
+3. **Sanity check.**
+   - `git status` shows only intended files.
+   - `php -l` on every changed `.php` file (no `vendor/` here, so lint is the cheap gate).
+   - Never put a secret in the publishable `config/dynamic-ui.php`; baked-in secrets belong
+     in `config/dynamic-ui-secrets.php` (absent from `publishes()`).
+
+4. **Commit.** Message `release: v<version>` with a short body. Trailer:
+   `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
+
+5. **Tag `v`-PREFIXED and push.**
+   ```sh
+   git tag v<version>           # e.g. v1.1.4  — WITH leading v
+   git push origin main
+   git push origin v<version>
+   ```
+
+## Guardrails
+
+- Tag prefix asymmetry is real: **php = `v1.1.4`**, **nuxt = `1.1.4`**. Keep the `v` here.
+- Do not add a `version` to `composer.json`; the tag is the source of truth.
+- Never commit or push unless the user asked.
