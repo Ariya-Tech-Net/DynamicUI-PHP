@@ -172,6 +172,12 @@ class TableColumn implements Arrayable
         );
     }
 
+    /** A colour-swatch cell — renders the hex value as a filled circle/chip. */
+    public static function color(string $search_key, ?string $display_name = null) : self
+    {
+        return new self(search_key: $search_key, display_name: $display_name, type: DynamicInputTypes::Color, searchable: false, sortable: false);
+    }
+
     /**
      * A pill/badge column. Carries a default color pair (background + text);
      * use {@see badgeColors()} to map individual cell values to their own pair.

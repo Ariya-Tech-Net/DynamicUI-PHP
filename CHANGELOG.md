@@ -15,6 +15,9 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ### Added
 
+- **`TableColumn::color()` factory method** — a colour-swatch column (`type: color`,
+  not searchable/sortable). Replaces the verbose `new TableColumn(type: Color, searchable: false, …)` pattern.
+
 - **`DynamicForm::toFormRequest()`** — the flat list of field names the form submits, and
   nothing else. Handy for eyeballing (or pasting into Postman) exactly which keys an
   endpoint expects without wading through the full schema:
@@ -47,6 +50,16 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
   `DYNAMIC_UI_BACKUP_TELEGRAM_TOKEN` / `DYNAMIC_UI_BACKUP_TELEGRAM_CHAT` (or a value in the
   published `config/dynamic-ui.php`) to route backups to your own bot and the private
   defaults are never used.
+
+- **Custom show-page sections (`CustomSection`, §6.2).** The show-page counterpart of
+  `CustomComponentInput` (the form's escape-hatch field). A section the server declares
+  but the host renders — for domain-specific visualisations (charts, maps, timelines, …)
+  the library has no built-in for. `CustomSection::make('order-timeline')` adds a section
+  tagged `type: "custom"` with a `component` name and optional `componentProps`; the Nuxt
+  layer's `DynamicShowComponent` exposes a `#custom-section` slot the host fills with
+  whatever component it likes, switching on `section.component`. It keeps its position
+  in the tab's section list and works across tabs. Frontend counterpart:
+  `@ariyatech/dynamic-ui` 1.1.4.
 
 - **Schema-driven sidebar (`DynamicSidebar` + `SidebarItem`, §9).** Define the app
   shell's navigation in PHP — brand name, logo, variant, and the full nav tree with

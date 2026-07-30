@@ -1034,7 +1034,7 @@ itself: a title, top-level action buttons, and a set of **tabs**, each holding
 ### 6.2 Sections
 
 Every section is tagged with a `type` discriminator and an optional `title`/`icon`.
-Three types:
+Four types:
 
 **`key_value`** — a grid of labelled values (the classic "details" panel):
 
@@ -1112,6 +1112,44 @@ Each row is an object keyed by column `key`; render the cell by the column's
   inline, …). Columns without `emitName` are display-only.
 - Rows may carry extra keys (e.g. `id`) not listed in `columns` — they're not
   rendered as cells; use them for the `link` substitution / navigation.
+
+**`custom`** — a section the **server declares** but the **host renders** (the
+show-page counterpart of the form's `type: "custom"` field, §2.13):
+
+```jsonc
+{
+  "type": "custom",
+  "title": "Timeline",                // OMITTED when null — the host can render its own
+  "icon": "Clock",                    // OMITTED when null
+  "component": "order-timeline",      // a free-form tag the host switches on
+  "componentProps": { "events": [ … ] } // arbitrary data for the host's component; OMITTED when empty
+}
+```
+
+The library renders **nothing** for it. It exposes a scoped `#custom-section` slot
+on `DynamicShowComponent` carrying the section object:
+
+```vue
+<DynamicShowComponent :show="show">
+  <template #custom-section="{ section }">
+    <OrderTimeline
+      v-if="section.component === 'order-timeline'"
+      v-bind="section.componentProps" />
+    <SalesChart
+      v-else-if="section.component === 'sales-chart'"
+      v-bind="section.componentProps" />
+  </template>
+</DynamicShowComponent>
+```
+
+It keeps its **position** in the tab's section list — a custom section sits exactly
+where `->add()` put it, between two built-in sections if that is where the server
+placed it — and works across tabs. Use it for domain-specific visualisations
+(charts, maps, timelines, …) the library has no built-in for. Unlike the form's
+`#custom` slot, there is no `modelValue`/`update` — show sections are read-only.
+
+> The `#custom` slot (for action-form modal fields, §2.13) and the `#custom-section`
+> slot (for show-page sections) are independent — a host that needs both provides both.
 
 ### 6.3 ShowField (a labelled value)
 
@@ -1217,7 +1255,8 @@ type ShowSection =
   | { type: 'list';  title?: string; icon?: string; emptyText?: string;
       items: Array<{ title?: string; subtitle?: string; icon?: string; fields?: ShowField[]; actions?: ShowAction[] }> }
   | { type: 'table'; title?: string; icon?: string; emptyText?: string;
-      columns: ShowColumn[]; rows: Array<Record<string, unknown>>; actions?: ShowAction[] };
+      columns: ShowColumn[]; rows: Array<Record<string, unknown>>; actions?: ShowAction[] }
+  | { type: 'custom'; title?: string; icon?: string; component: string; componentProps?: Record<string, any> };
 
 interface ShowTab { key: string; label: string; icon?: string; count?: number; sections: ShowSection[]; }
 
@@ -1234,6 +1273,8 @@ interface DynamicShow { title: string; subtitle?: string; icon?: string; actions
      `type` (§6.3), with its `icon`.
    - `list` → cards from `items` (title/subtitle/icon, inner `fields`, per-item
      `actions`); show `emptyText` when empty.
+   - `custom` → expose the `#custom-section` slot with the section object; the
+     host renders whatever component it likes, switching on `section.component`.
    - `table` → `columns` + `rows`; render each cell by the column `type` (badge
      from `badge_colors`, `money` with the column `currency`, `image` as a
      thumbnail); when a column has `emitName`, make its cell tap emit that event

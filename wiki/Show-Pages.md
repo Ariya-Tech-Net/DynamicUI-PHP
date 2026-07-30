@@ -50,17 +50,17 @@ public function show(Order $order)
 
 ---
 
-## The three section types
+## The four section types
 
 | Section | Renders as | Use it for |
 |---|---|---|
 | `KeyValueSection` | a grid of labelled values | the facts about the record |
 | `ListSection` + `ListItem` | a list of cards | related records with their own actions |
 | `TableSection` + `ShowColumn` | a mini table | line items, history, logs |
+| `CustomSection` | whatever the host renders | domain-specific visualisations (charts, maps, timelines) |
 
 They share a marker interface (`ShowSection`) and each tags itself with a `type`
-discriminator, so the frontend switches on it. Adding a fourth is a new class + a new
-branch — nothing else changes.
+discriminator, so the frontend switches on it.
 
 ---
 
@@ -94,6 +94,55 @@ ShowAction::emit(__('Refund'), 'refundClicked'); // emits — the host handles i
 A deep leaf's action button reaches the top through `provide`/`inject` (`SHOW_ACTION`), not
 by bubbling emits through every section and tab — which is also the pattern the tree uses
 for its nodes.
+
+---
+
+## `CustomSection` — the server declares it, the host renders it
+
+The show-page counterpart of the form's `customComponent` field. When the library has no
+built-in for a section, the server still declares it — in order — and the host fills a
+slot:
+
+```php
+CustomSection::make('order-timeline')
+    ->title(trans('orders::show.timeline'))
+    ->icon(LucideIcons::Clock)
+    ->componentProps(['events' => $order->timeline]);
+```
+
+```vue
+<DynamicShowComponent :show="show">
+  <template #custom-section="{ section }">
+    <OrderTimeline
+      v-if="section.component === 'order-timeline'"
+      v-bind="section.componentProps" />
+    <SalesChart
+      v-else-if="section.component === 'sales-chart'"
+      v-bind="section.componentProps" />
+  </template>
+</DynamicShowComponent>
+```
+
+It keeps its **position** in the tab's section list — between two built-in sections if
+that is where the server placed it — and works across tabs. Unlike the form's `#custom`
+slot, there is no `modelValue`/`update` — show sections are read-only.
+
+A host that needs **both** custom form fields (in action-form modals) **and** custom show
+sections provides both slots on the same component:
+
+```vue
+<DynamicShowComponent :show="show">
+  <!-- Custom show sections -->
+  <template #custom-section="{ section }">
+    <OrderTimeline v-if="section.component === 'order-timeline'" v-bind="section.componentProps" />
+  </template>
+  <!-- Custom form fields (action-form modal) -->
+  <template #custom="{ input, modelValue, update }">
+    <CoverageMap v-if="input.component === 'coverage-map'" :model-value="modelValue"
+      v-bind="input.componentProps" @update:model-value="update" />
+  </template>
+</DynamicShowComponent>
+```
 
 ---
 

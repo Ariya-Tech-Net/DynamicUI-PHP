@@ -57,9 +57,12 @@ public static function table(string $guard = 'admin'): DynamicTable
 ## Show pages — `DynamicShow`
 
 `DynamicShow::make($title, $subtitle?, $icon?)` composed of tabs + sections
-(KeyValue / List / Table). A `TableSection` row may carry a per-row background:
+(KeyValue / List / Table / Custom). A `TableSection` row may carry a per-row background:
 `$section->row($row, '#f0fdf4')` stores a validated hex under `_row_color` — the Nuxt layer
 tints the row from it (and re-validates). Never interpolate a raw request value into it.
+`CustomSection::make('my-widget')->componentProps([...])` adds a section the host renders
+via the `#custom-section` slot — for charts, timelines, or anything the library has no
+built-in for.
 
 ## Config & the backup command
 
