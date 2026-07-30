@@ -1095,3 +1095,55 @@ public function getDynamicShow($id): DynamicShow
   where they previously fell through to `string`.
 - **`FormMethods::Get`** previously had the backing value `'STRING'` (a typo);
   it is now `'GET'`. Nothing referenced it, so this is safe.
+
+---
+
+# Claude Code skills
+
+This repo includes **Claude Code skills** (`.claude/skills/`) — structured prompts
+that teach [Claude Code](https://docs.anthropic.com/en/docs/claude-code) how to
+perform repo-specific tasks correctly. When Claude Code is opened in this directory
+it loads the skills automatically. You can invoke them by name with the `/` command
+or just describe what you want and Claude will match the right skill.
+
+## Available skills
+
+| Skill | Trigger | What it does |
+|---|---|---|
+| **`release`** | `/release`, or "bump the version", "push v1.1.x" | Updates `CHANGELOG.md`, commits, tags **`v`-prefixed** (`v1.1.4`), and pushes. |
+| **`using-dynamic-ui`** | `/using-dynamic-ui`, or "how do I add a field/column" | Explains how to use the package — build forms, tables, show pages, trees in PHP and return them as JSON. |
+
+## How it works
+
+Each skill lives in its own directory under `.claude/skills/` with a `SKILL.md`
+file. The frontmatter (`name`, `description`) tells Claude when to activate the
+skill. The body is the instruction set Claude follows.
+
+```
+.claude/
+└── skills/
+    ├── release/
+    │   └── SKILL.md        # release checklist (changelog → tag → push)
+    └── using-dynamic-ui/
+        └── SKILL.md        # PHP builder API guide for host apps
+```
+
+## Writing your own skill
+
+Create a new directory under `.claude/skills/` with a `SKILL.md`:
+
+```markdown
+---
+name: my-skill
+description: One-line description of when this skill should activate.
+---
+
+# Instructions for Claude
+
+Step-by-step instructions Claude will follow when the skill is invoked.
+```
+
+The `description` field is what Claude uses to decide whether a user's request
+matches the skill, so make it specific. See the
+[Claude Code docs](https://docs.anthropic.com/en/docs/claude-code) for the full
+skill authoring guide.
