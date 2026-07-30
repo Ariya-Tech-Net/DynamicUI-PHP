@@ -1433,3 +1433,75 @@ auto-expanded, since matching a leaf four levels down is useless if the branches
    cell, never a margin on the row (which would shear the other columns out of line).
    Rows are tinted progressively by depth, so nesting is readable without guide lines.
 5. If `reorderable`, POST `{id, parent_id, position}` to `reorderUrl` on drop, then refetch.
+
+---
+
+## 9. Sidebar (`DynamicSidebar`)
+
+A schema-driven sidebar lets the backend define the app shell's navigation
+without hard-coding routes in the frontend layout.
+
+### 9.1 Envelope
+
+The sidebar is returned once (e.g. from a `/layout` or `/sidebar` endpoint):
+
+```jsonc
+{ "sidebar": <DynamicSidebar> }
+```
+
+### 9.2 `DynamicSidebar`
+
+| Key         | Type              | Required | Description                                           |
+|-------------|-------------------|----------|-------------------------------------------------------|
+| `brandName` | `string`          | ✓        | Brand name shown beside the logo.                     |
+| `home`      | `string`          | ✓        | Route the logo links to (e.g. `"/admin"`).            |
+| `logo`      | `string`          |          | Path to the brand logo image.                         |
+| `variant`   | `"panel"\|"account"` |       | Theme variant — `"panel"` (default) or `"account"`.   |
+| `nav`       | `SidebarNavItem[]`| ✓        | The navigation tree.                                  |
+
+### 9.3 `SidebarNavItem`
+
+| Key        | Type               | Required | Description                                             |
+|------------|--------------------|---------|---------------------------------------------------------|
+| `to`       | `string`           | ✓       | Route path. Ignored on group items (those with children).|
+| `label`    | `string`           | ✓       | i18n key or plain text.                                  |
+| `icon`     | `string`           |         | Lucide icon name (`"Users"`, `"LayoutDashboard"`, …).    |
+| `exact`    | `boolean`          |         | Use exact-active matching (for overview/home links).     |
+| `badge`    | `number`           |         | Count badge. A group without its own badge shows the sum of its children's. |
+| `children` | `SidebarNavItem[]` |         | Sub-items — turns this item into a collapsible group.    |
+
+### 9.4 PHP usage
+
+```php
+use AriyaTech\DynamicUI\Models\Sidebar\DynamicSidebar;
+use AriyaTech\DynamicUI\Models\Sidebar\SidebarItem;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+
+return DynamicSidebar::make('Dental Clinic', '/admin')
+    ->logo('/images/logo.png')
+    ->variant('panel')
+    ->item(SidebarItem::make('/admin/dashboard', 'Dashboard', LucideIcons::LayoutDashboard)->exact())
+    ->item(
+        SidebarItem::make('', 'Patients', LucideIcons::Users)->children(
+            SidebarItem::make('/admin/patients', 'All Patients', LucideIcons::Users),
+            SidebarItem::make('/admin/patients/create', 'New Patient', LucideIcons::UserPlus),
+        )
+    );
+```
+
+### 9.5 Frontend rendering
+
+Pass the `nav` array to `<DuiSidebar>`. Icon strings are resolved to Lucide
+components automatically — both string names (from JSON) and imported component
+references (from a host layout) work:
+
+```vue
+<DuiSidebar
+  :variant="sidebar.variant ?? 'panel'"
+  :nav="sidebar.nav"
+  :home="sidebar.home"
+  :brand-name="sidebar.brandName"
+  :logo="sidebar.logo"
+  :user="currentUser"
+  collapse-cookie="sidebar-collapsed" />
+```

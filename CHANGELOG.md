@@ -11,7 +11,7 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
-## [v1.1.4] — 2026-07-26
+## [v1.1.4] — 2026-07-30
 
 ### Added
 
@@ -47,6 +47,12 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
   `DYNAMIC_UI_BACKUP_TELEGRAM_TOKEN` / `DYNAMIC_UI_BACKUP_TELEGRAM_CHAT` (or a value in the
   published `config/dynamic-ui.php`) to route backups to your own bot and the private
   defaults are never used.
+
+- **Schema-driven sidebar (`DynamicSidebar` + `SidebarItem`, §9).** Define the app
+  shell's navigation in PHP — brand name, logo, variant, and the full nav tree with
+  Lucide icons, count badges, and collapsible groups — and return it as JSON. The
+  Nuxt `<DuiSidebar>` renders it with no hard-coded routes. See
+  `NUXT_INTEGRATION.md` §9 for the contract.
 
 ## [v1.1.3] — 2026-07-21
 
