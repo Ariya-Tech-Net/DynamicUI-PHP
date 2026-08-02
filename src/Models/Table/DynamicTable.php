@@ -3,6 +3,7 @@
 namespace AriyaTech\DynamicUI\Models\Table;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
+use AriyaTech\DynamicUI\Support\DevMode;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
 
@@ -201,6 +202,14 @@ class DynamicTable implements Arrayable, JsonSerializable {
 
     public function toArray(): array
     {
+        if (DevMode::isActive())
+        {
+            return array_map(fn (TableColumn $c) => [
+                'name' => $c->search_key,
+                'type' => $c->display_type->value,
+            ], array_filter($this->columns, fn (TableColumn $c) => !$c->has_action));
+        }
+
         return [
             'columns'     => $this->columnDefinitions(),
             'defaultSort' => [

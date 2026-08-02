@@ -40,6 +40,12 @@ class DynamicInput implements Arrayable, JsonSerializable {
         $this->id = $id ?? $name;
     }
 
+    /** Dev-mode summary: just the name, current value, and input type. */
+    public function toDevArray(): array
+    {
+        return ['name' => $this->name, 'value' => $this->value, 'type' => $this->type->value];
+    }
+
     /**
      * Serialize the field into the array shape consumed by the frontend.
      *

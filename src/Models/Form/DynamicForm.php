@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI\Models\Form;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\FormMethods;
+use AriyaTech\DynamicUI\Support\DevMode;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
 
@@ -165,6 +166,11 @@ class DynamicForm implements Arrayable, JsonSerializable {
 
     public function toArray(): array
     {
+        if (DevMode::isActive())
+        {
+            return $this->toDevArray();
+        }
+
         return [
             'submitLink'        => $this->submitLink,
             'redirectTo'        => $this->redirectTo,
@@ -177,5 +183,23 @@ class DynamicForm implements Arrayable, JsonSerializable {
             'cancelButtonTitle' => $this->cancelButtonTitle,
             'actionButtonTitle' => $this->actionButtonTitle,
         ];
+    }
+
+    /** Flatten every input to {name, value, type} — no form structure. */
+    private function toDevArray(): array
+    {
+        $fields = [];
+        foreach ($this->inputs as $input)
+        {
+            if ($input instanceof DynamicInputContainer)
+            {
+                $fields = array_merge($fields, $input->toDevArray());
+            }
+            elseif ($input instanceof Inputs\DynamicInput)
+            {
+                $fields[] = $input->toDevArray();
+            }
+        }
+        return $fields;
     }
 }

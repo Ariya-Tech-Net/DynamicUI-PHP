@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI\Models\Form;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\Support\DevMode;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
 
@@ -56,6 +57,16 @@ class TabbedForm implements Arrayable, JsonSerializable {
 
     public function toArray(): array
     {
+        if (DevMode::isActive())
+        {
+            $fields = [];
+            foreach ($this->tabs as $tab)
+            {
+                $fields = array_merge($fields, $tab->form->toArray());
+            }
+            return $fields;
+        }
+
         return array_filter([
             'title'    => $this->title,
             'subtitle' => $this->subtitle,

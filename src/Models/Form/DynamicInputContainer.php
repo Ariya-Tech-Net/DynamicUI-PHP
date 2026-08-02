@@ -52,6 +52,24 @@ class DynamicInputContainer implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /** Dev-mode summary: flatten every nested input to {name, value, type}. */
+    public function toDevArray(): array
+    {
+        $fields = [];
+        foreach ($this->inputs as $input)
+        {
+            if ($input instanceof self)
+            {
+                $fields = array_merge($fields, $input->toDevArray());
+            }
+            elseif ($input instanceof Inputs\DynamicInput)
+            {
+                $fields[] = $input->toDevArray();
+            }
+        }
+        return $fields;
+    }
+
     public function toArray(): array
     {
         return [

@@ -4,7 +4,9 @@ namespace AriyaTech\DynamicUI\Models\Show;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\Models\Show\Sections\KeyValueSection;
 use AriyaTech\DynamicUI\Models\Show\Sections\ShowSection;
+use AriyaTech\DynamicUI\Support\DevMode;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
 
@@ -104,6 +106,25 @@ class DynamicShow implements Arrayable, JsonSerializable {
 
     public function toArray(): array
     {
+        if (DevMode::isActive())
+        {
+            $fields = [];
+            foreach ($this->tabs as $tab)
+            {
+                foreach ($tab->sections as $section)
+                {
+                    if ($section instanceof KeyValueSection)
+                    {
+                        foreach ($section->fields as $field)
+                        {
+                            $fields[] = ['name' => $field->label, 'value' => $field->value, 'type' => $field->type->value];
+                        }
+                    }
+                }
+            }
+            return $fields;
+        }
+
         return array_filter([
             'title'    => $this->title,
             'subtitle' => $this->subtitle,

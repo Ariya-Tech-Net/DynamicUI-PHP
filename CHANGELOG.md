@@ -11,9 +11,15 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
-## [v1.1.4] — 2026-07-30
+## [v1.1.4] — 2026-08-02
 
 ### Added
+
+- **Dev-mode header** — send a `dev-mode` header with any request and the response
+  strips away all structural / UI metadata, returning only each field's `name`, `value`,
+  and `type`. Works on every serializable model: `DynamicForm`, `TabbedForm`,
+  `DynamicShow`, `DynamicTable`, and `DynamicTree`. Designed for Postman — see exactly
+  which fields exist and what they hold without wading through the full schema.
 
 - **`TableColumn::color()` factory method** — a colour-swatch column (`type: color`,
   not searchable/sortable). Replaces the verbose `new TableColumn(type: Color, searchable: false, …)` pattern.
