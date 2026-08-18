@@ -40,13 +40,14 @@ class DynamicShow implements Arrayable, JsonSerializable {
     private ?ShowTab $defaultTab = null;
 
     public function __construct(
-        public string       $title,
-        public ?string      $subtitle = null,
-        public ?LucideIcons $icon = null,
+        public string                  $title,
+        public ?string                 $subtitle = null,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
     ) {
     }
 
-    public static function make(string $title, ?string $subtitle = null, ?LucideIcons $icon = null): self
+    public static function make(string $title, ?string $subtitle = null, LucideIcons|string|null $icon = null): self
     {
         return new self($title, $subtitle, $icon);
     }
@@ -128,7 +129,7 @@ class DynamicShow implements Arrayable, JsonSerializable {
         return array_filter([
             'title'    => $this->title,
             'subtitle' => $this->subtitle,
-            'icon'     => $this->icon?->value,
+            'icon'     => LucideIcons::nameOf($this->icon),
             'actions'  => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
             'tabs'     => array_map(fn (ShowTab $t) => $t->toArray(), $this->tabs),
         ], fn ($v) => $v !== null);

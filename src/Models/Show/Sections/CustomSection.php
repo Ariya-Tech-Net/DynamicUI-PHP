@@ -38,7 +38,8 @@ class CustomSection implements ShowSection, JsonSerializable {
     use SerializesToJson;
 
     public ?string $title = null;
-    public ?LucideIcons $icon = null;
+    /** A Lucide name, or an image URL the frontend renders as an `<img>` (§6). */
+    public LucideIcons|string|null $icon = null;
 
     /** @var array<string, mixed> */
     public array $componentProps = [];
@@ -60,7 +61,7 @@ class CustomSection implements ShowSection, JsonSerializable {
         return $this;
     }
 
-    public function icon(?LucideIcons $icon): self
+    public function icon(LucideIcons|string|null $icon): self
     {
         $this->icon = $icon;
         return $this;
@@ -78,7 +79,7 @@ class CustomSection implements ShowSection, JsonSerializable {
         return array_filter([
             'type'           => 'custom',
             'title'          => $this->title,
-            'icon'           => $this->icon?->value,
+            'icon'           => LucideIcons::nameOf($this->icon),
             'component'      => $this->component,
             'componentProps' => $this->componentProps ?: null,
         ], fn ($v) => $v !== null);

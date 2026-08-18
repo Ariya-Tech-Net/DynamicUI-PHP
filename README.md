@@ -299,12 +299,54 @@ public function getDynamicForm(?Coupon $coupon = null): DynamicForm
 }
 ```
 
-Builder methods: `make($submitLink, $redirectTo)` · `method(FormMethods)` ·
-`title($s)` · `cancelButton(?$s)` · `actionButton(?$s)` · `add($fieldOrContainer)` ·
-`addMany(iterable)`.
+Builder methods: `make($submitLink, $redirectTo)` · `redirectTo(string|array)` ·
+`method(FormMethods)` · `title($s)` · `cancelButton(?$s)` · `actionButton(?$s)` ·
+`add($fieldOrContainer)` · `addMany(iterable)`.
 
 The same method serves **create** (`$coupon === null`) and **edit** (a model is
 passed) — pass `->value($model?->field)` everywhere and the form pre-fills.
+
+### Letting the user pick where to go next
+
+`$redirectTo` is normally a URL. Pass an **array of `RedirectOption`s** instead and
+the frontend stops deciding for the user: after the save succeeds it shows those
+destinations as buttons — plus **"stay on this page"** — and navigates to whichever
+one is tapped.
+
+```php
+use AriyaTech\DynamicUI\Models\Form\RedirectOption;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+
+DynamicForm::make(
+    submitLink: route('admin.invoices.store'),
+    redirectTo: [
+        RedirectOption::make(trans('invoices::form.back'),  route('nuxt.invoices.index'),           LucideIcons::List),
+        RedirectOption::make(trans('invoices::form.pay'),   route('nuxt.payments.create', $invoice), LucideIcons::CreditCard),
+        RedirectOption::make(trans('invoices::form.again'), route('nuxt.invoices.create')),
+    ],
+)
+```
+
+`RedirectOption::make($name, $url, ?LucideIcons $icon = null)` · `icon(LucideIcons)`
+→ `{ name, url, icon }` (null icon stripped). The frontend drops any entry without
+a usable `name`/`url`, and an empty list simply means "no redirect".
+
+### Deciding at save time instead
+
+The schema is built **before** the save, so it can't name a route that depends on
+the result. Return a **`redirect_to`** in the store/update response and it wins
+over the form's `redirectTo` — same two shapes, so you can answer with one URL or
+with a choice:
+
+```php
+return response()->json([
+    'message'     => trans('invoices::form.saved'),
+    'id'          => $invoice->id,
+    'redirect_to' => route('nuxt.invoices.show', $invoice),   // or a RedirectOption[]
+]);
+```
+
+Contract: [`NUXT_INTEGRATION.md` §2.15](NUXT_INTEGRATION.md).
 
 ### Translatable fields
 
@@ -476,14 +518,29 @@ return TabbedForm::make($patient->name, trans('patient::form.edit_patient'), Luc
 ```
 
 Builder methods:
-- `TabbedForm::make($title, ?$subtitle = null, ?LucideIcons $icon = null)` · `tab(FormTab)` · `addMany(iterable)`.
+- `TabbedForm::make($title, ?$subtitle = null, ?LucideIcons $icon = null)` · `tab(FormTab)` · `addMany(iterable)` · `saveAll(bool)`.
 - `FormTab::make($key, $label, DynamicForm $form, ?LucideIcons $icon = null, ?int $count = null)` · `count(?$n)`.
 
-`toArray()` → `{ title, subtitle, icon, tabs: [ { key, label, icon, count, form } ] }`
+`toArray()` → `{ title, subtitle, icon, saveAll, tabs: [ { key, label, icon, count, form } ] }`
 (nulls stripped). Return it under the `data` key just like a plain form — the
 frontend detects `data.tabs` and renders a tab bar, each tab a normal form
-submitted on its own. Full contract:
-[`NUXT_INTEGRATION.md` §7](NUXT_INTEGRATION.md).
+submitted on its own.
+
+**`saveAll` — the batch save button.** On by default: the frontend shows one
+**Save all** button above the tabs that submits every tab in order, ticks each tab
+header as it lands, crosses the ones that failed, opens the first failing tab, and
+on a second click re-sends **only what's still missing**. Turn it off for a page
+whose tabs must be saved deliberately one at a time:
+
+```php
+TabbedForm::make($patient->name, trans('patient::form.edit_patient'), LucideIcons::User)
+    ->saveAll(false)      // hide the batch button — each tab saves on its own
+    ->tab(FormTab::make('public', trans('patient::form.public_data'), $editForm));
+```
+
+Tab `key`s double as the **URL hash** the frontend opens on, so keeping them equal
+to the show page's tab keys is what makes "I was on tab #3, I hit Edit" land on tab
+#3. Full contract: [`NUXT_INTEGRATION.md` §7](NUXT_INTEGRATION.md).
 
 ---
 
@@ -870,10 +927,27 @@ DynamicShow::make($patient->name, trans('patient::show.patient'), LucideIcons::U
     ->tab(/* ShowTab */);
 ```
 
-Builder methods: `make($title, ?$subtitle = null, ?LucideIcons $icon = null)` ·
+Builder methods: `make($title, ?$subtitle = null, LucideIcons|string|null $icon = null)` ·
 `action(ShowAction)` · `actions(ShowAction[])` · `tab(ShowTab)` ·
 `addMany(ShowTab[])` · `section(ShowSection)` (flat, tab-less pages).
 `toArray()` → `{ title, subtitle, icon, actions, tabs | sections }`.
+
+### Icons: a Lucide case **or** an image URL
+
+Every icon on a detail page — page header, tab, action, section, list item, field —
+is typed `LucideIcons|string|null`, so pass the enum case *or* an image URL when a
+generic glyph won't do (an uploaded category icon, a tenant logo):
+
+```php
+DynamicShow::make($tenant->name, trans('tenant::show.tenant'), $tenant->logo_url)
+    ->tab(ShowTab::make('overview', trans('tenant::show.overview'), LucideIcons::User));
+```
+
+The frontend decides by the **shape** of the value: absolute `http(s)`, an inline
+`data:image/…`, or a leading `/` renders as `<img>`; anything else is looked up as
+a Lucide name. A value that is neither (say `javascript:…`) renders nothing — so a
+URL you don't control can't become a script sink. Contract:
+[`NUXT_INTEGRATION.md` §6.0](NUXT_INTEGRATION.md).
 
 ## 3.2 `ShowTab` — a tab
 
@@ -883,8 +957,14 @@ ShowTab::make('appointments', trans('patient::show.appointments'), LucideIcons::
     ->add(/* another section */);
 ```
 
-`make($key, $label, ?LucideIcons $icon = null, ?int $count = null)` · `count(?$n)`
-(optional badge count shown on the tab) · `add(ShowSection)` · `addMany(iterable)`.
+`make($key, $label, LucideIcons|string|null $icon = null, ?int $count = null)` ·
+`count(?$n)` (optional badge count shown on the tab) · `add(ShowSection)` ·
+`addMany(iterable)`.
+
+The tab a page opens on is the one named in the **URL hash**
+(`…/patients/9/show#appointments`) — so a reload returns to it, and an `Edit`
+action carries it to the edit form's matching tab. Keys are yours; keep them stable
+and matched between the show page and its `TabbedForm`.
 
 ## 3.3 Sections
 

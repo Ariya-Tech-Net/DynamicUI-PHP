@@ -21,13 +21,18 @@ use JsonSerializable;
  *       ->title('Edit coupon')
  *       ->add(DynamicInput::text('code', 'Code')->value($coupon->code))
  *       ->add(SelectInput::make('type', 'Type')->staticOptions($options));
+ *
+ * `$redirectTo` is either a URL (go there on success) or a LIST of
+ * {@see RedirectOption}s — then the frontend ASKS the user which one, offering
+ * "stay on this page" as well.
  */
 class DynamicForm implements Arrayable, JsonSerializable {
 
     use SerializesToJson;
 
     public string $submitLink;
-    public string $redirectTo;
+    /** @var string|array<int, RedirectOption|array> a URL, or destinations to choose from */
+    public string|array $redirectTo;
     public FormMethods $formMethod = FormMethods::Post;
     /** @var array<int, DynamicInputContainer|Inputs\DynamicInput|array> */
     public array $inputs = [];
@@ -36,13 +41,13 @@ class DynamicForm implements Arrayable, JsonSerializable {
     public ?string $actionButtonTitle;
 
     public function __construct(
-        string      $submitLink,
-        array       $inputs,
-        string      $redirectTo,
-        FormMethods $formMethod = FormMethods::Post,
-        string      $formTitle = '',
-        ?string     $cancelButtonTitle = null,
-        ?string     $actionButtonTitle = null,
+        string       $submitLink,
+        array        $inputs,
+        string|array $redirectTo,
+        FormMethods  $formMethod = FormMethods::Post,
+        string       $formTitle = '',
+        ?string      $cancelButtonTitle = null,
+        ?string      $actionButtonTitle = null,
     ) {
         $this->submitLink = $submitLink;
         $this->formMethod = $formMethod;
@@ -57,9 +62,31 @@ class DynamicForm implements Arrayable, JsonSerializable {
     // Fluent builder.
     // ---------------------------------------------------------------------
 
-    public static function make(string $submitLink, string $redirectTo): self
+    /**
+     * @param string|array<int, RedirectOption|array> $redirectTo a URL, or the
+     *        destinations to let the user pick from after a successful save.
+     */
+    public static function make(string $submitLink, string|array $redirectTo): self
     {
         return new self(submitLink: $submitLink, inputs: [], redirectTo: $redirectTo);
+    }
+
+    /**
+     * Where to go after a successful submit: one URL, or several
+     * {@see RedirectOption}s for the frontend to offer as a choice (with
+     * "stay on this page" always available alongside).
+     *
+     *   ->redirectTo([
+     *       RedirectOption::make('Back to list', route('invoices.index'), LucideIcons::List),
+     *       RedirectOption::make('Add payment', route('payments.create', $invoice), LucideIcons::CreditCard),
+     *   ])
+     *
+     * @param string|array<int, RedirectOption|array> $to
+     */
+    public function redirectTo(string|array $to): self
+    {
+        $this->redirectTo = $to;
+        return $this;
     }
 
     public function method(FormMethods $method): self
@@ -173,7 +200,14 @@ class DynamicForm implements Arrayable, JsonSerializable {
 
         return [
             'submitLink'        => $this->submitLink,
-            'redirectTo'        => $this->redirectTo,
+            // A string ships as-is; a list of destinations is serialized like any
+            // other value object, so the frontend gets [{name, url, icon?}, …].
+            'redirectTo'        => is_array($this->redirectTo)
+                ? array_values(array_map(
+                    fn ($option) => $option instanceof Arrayable ? $option->toArray() : $option,
+                    $this->redirectTo
+                ))
+                : $this->redirectTo,
             'formMethod'        => $this->formMethod,
             'inputs'            => array_map(
                 fn ($input) => $input instanceof Arrayable ? $input->toArray() : $input,

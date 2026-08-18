@@ -1546,4 +1546,25 @@ enum LucideIcons: string
     case ZoomIn = 'ZoomIn';
     case ZoomOut = 'ZoomOut';
 
+    /**
+     * The wire value of an icon that may be an enum case **or a raw string**.
+     *
+     * A detail page's icon isn't always one of these names: it can equally be an
+     * image URL — an uploaded category icon, a brand logo, a `data:` thumbnail —
+     * which the frontend renders as an `<img>` instead of a Lucide glyph
+     * (NUXT_INTEGRATION.md §6). That's why the show models type their icon as
+     * `LucideIcons|string|null`, and why the same two-line unwrap lives here once
+     * rather than in every `toArray()`.
+     *
+     * An empty string collapses to null so it gets stripped like a missing icon.
+     */
+    public static function nameOf(LucideIcons|string|null $icon): ?string
+    {
+        if ($icon instanceof self)
+        {
+            return $icon->value;
+        }
+
+        return ($icon === null || $icon === '') ? null : $icon;
+    }
 }

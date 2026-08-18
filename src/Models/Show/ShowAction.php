@@ -23,28 +23,29 @@ class ShowAction implements Arrayable, JsonSerializable {
     use SerializesToJson;
 
     public function __construct(
-        public string           $label,
-        public ?LucideIcons     $icon = null,
-        public ?string          $emitName = null,
-        public ?string          $link = null,
-        public ?FormMethods     $method = null,
-        public ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary,
+        public string                  $label,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
+        public ?string                 $emitName = null,
+        public ?string                 $link = null,
+        public ?FormMethods            $method = null,
+        public ?TailwindClasses        $tailwindClasses = TailwindClasses::TextPrimary,
     ) {
     }
 
     /** A button that emits a frontend event (the SPA decides what to do). */
-    public static function emit(string $label, string $event, ?LucideIcons $icon = null, TailwindClasses $color = TailwindClasses::TextPrimary): self
+    public static function emit(string $label, string $event, LucideIcons|string|null $icon = null, TailwindClasses $color = TailwindClasses::TextPrimary): self
     {
         return new self(label: $label, icon: $icon, emitName: $event, tailwindClasses: $color);
     }
 
     /** A button that navigates to / calls a URL (optionally with an HTTP method). */
-    public static function link(string $label, string $url, ?LucideIcons $icon = null, ?FormMethods $method = null, TailwindClasses $color = TailwindClasses::TextPrimary): self
+    public static function link(string $label, string $url, LucideIcons|string|null $icon = null, ?FormMethods $method = null, TailwindClasses $color = TailwindClasses::TextPrimary): self
     {
         return new self(label: $label, icon: $icon, link: $url, method: $method, tailwindClasses: $color);
     }
 
-    public function icon(LucideIcons $icon): self
+    public function icon(LucideIcons|string|null $icon): self
     {
         $this->icon = $icon;
         return $this;
@@ -66,7 +67,7 @@ class ShowAction implements Arrayable, JsonSerializable {
     {
         return array_filter([
             'label'           => $this->label,
-            'icon'            => $this->icon?->value,
+            'icon'            => LucideIcons::nameOf($this->icon),
             'emitName'        => $this->emitName,
             'link'            => $this->link,
             'method'          => $this->method?->value,

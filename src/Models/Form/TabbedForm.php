@@ -25,6 +25,14 @@ class TabbedForm implements Arrayable, JsonSerializable {
     /** @var FormTab[] */
     public array $tabs = [];
 
+    /**
+     * Whether the frontend shows the batch "Save all" button above the tabs — it
+     * submits every tab in order and marks each one done/failed. ON by default;
+     * turn it off for a page whose tabs must be saved deliberately one at a time
+     * (e.g. a tab that emails the customer on save).
+     */
+    public bool $saveAll = true;
+
     public function __construct(
         public string       $title,
         public ?string      $subtitle = null,
@@ -35,6 +43,13 @@ class TabbedForm implements Arrayable, JsonSerializable {
     public static function make(string $title, ?string $subtitle = null, ?LucideIcons $icon = null): self
     {
         return new self($title, $subtitle, $icon);
+    }
+
+    /** Show (default) or hide the batch "Save all" button above the tabs. */
+    public function saveAll(bool $enabled = true): self
+    {
+        $this->saveAll = $enabled;
+        return $this;
     }
 
     public function tab(FormTab $tab): self
@@ -71,6 +86,10 @@ class TabbedForm implements Arrayable, JsonSerializable {
             'title'    => $this->title,
             'subtitle' => $this->subtitle,
             'icon'     => $this->icon?->value,
+            // Always emitted (not stripped like the nullable keys): the frontend
+            // defaults it to true, so only an explicit `false` matters — but
+            // sending it either way keeps the payload self-describing.
+            'saveAll'  => $this->saveAll,
             'tabs'     => array_map(fn (FormTab $t) => $t->toArray(), $this->tabs),
         ], fn ($v) => $v !== null);
     }

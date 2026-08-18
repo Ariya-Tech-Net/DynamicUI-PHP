@@ -23,15 +23,16 @@ class ShowField implements Arrayable, JsonSerializable {
     use SerializesToJson;
 
     public function __construct(
-        public string        $label,
-        public mixed         $value = null,
-        public ShowFieldType $type = ShowFieldType::Text,
-        public ?LucideIcons  $icon = null,
-        public ?array        $badge = null,   // {background_color, text_color} when type = badge
-        public ?string       $href = null,    // target when type = link
-        public ?int          $colSpan = 1,
-        public ?string       $currency = null, // currency code when type = money
-        public ?int          $max = null,      // star count when type = rating
+        public string                  $label,
+        public mixed                   $value = null,
+        public ShowFieldType           $type = ShowFieldType::Text,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
+        public ?array                  $badge = null,   // {background_color, text_color} when type = badge
+        public ?string                 $href = null,    // target when type = link
+        public ?int                    $colSpan = 1,
+        public ?string                 $currency = null, // currency code when type = money
+        public ?int                    $max = null,      // star count when type = rating
     )
     {
     }
@@ -142,7 +143,7 @@ class ShowField implements Arrayable, JsonSerializable {
     // Fluent tweaks.
     // ---------------------------------------------------------------------
 
-    public function icon(LucideIcons $icon): self
+    public function icon(LucideIcons|string|null $icon): self
     {
         $this->icon = $icon;
         return $this;
@@ -180,7 +181,7 @@ class ShowField implements Arrayable, JsonSerializable {
             'label'    => $this->label,
             'value'    => $this->value,
             'type'     => $this->type->value,
-            'icon'     => $this->icon?->value,
+            'icon'     => LucideIcons::nameOf($this->icon),
             'badge'    => $this->badge,
             'href'     => $this->href,
             'colSpan'  => $this->colSpan,

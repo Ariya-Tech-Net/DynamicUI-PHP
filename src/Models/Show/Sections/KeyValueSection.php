@@ -23,13 +23,14 @@ class KeyValueSection implements ShowSection, JsonSerializable {
     public array $fields = [];
 
     public function __construct(
-        public ?string      $title = null,
-        public ?LucideIcons $icon = null,
-        public int          $columns = 2,
+        public ?string                 $title = null,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
+        public int                     $columns = 2,
     ) {
     }
 
-    public static function make(?string $title = null, ?LucideIcons $icon = null, int $columns = 2): self
+    public static function make(?string $title = null, LucideIcons|string|null $icon = null, int $columns = 2): self
     {
         return new self($title, $icon, $columns);
     }
@@ -58,7 +59,7 @@ class KeyValueSection implements ShowSection, JsonSerializable {
         return array_filter([
             'type'    => 'key_value',
             'title'   => $this->title,
-            'icon'    => $this->icon?->value,
+            'icon'    => LucideIcons::nameOf($this->icon),
             'columns' => $this->columns,
             'fields'  => array_map(fn (ShowField $f) => $f->toArray(), $this->fields),
         ], fn ($v) => $v !== null);

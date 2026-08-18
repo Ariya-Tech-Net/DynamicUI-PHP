@@ -42,13 +42,14 @@ class TableSection implements ShowSection, JsonSerializable {
     public array $actions = [];
 
     public function __construct(
-        public ?string      $title = null,
-        public ?LucideIcons $icon = null,
-        public ?string      $emptyText = null,
+        public ?string                 $title = null,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
+        public ?string                 $emptyText = null,
     ) {
     }
 
-    public static function make(?string $title = null, ?LucideIcons $icon = null, ?string $emptyText = null): self
+    public static function make(?string $title = null, LucideIcons|string|null $icon = null, ?string $emptyText = null): self
     {
         return new self($title, $icon, $emptyText);
     }
@@ -99,7 +100,7 @@ class TableSection implements ShowSection, JsonSerializable {
         return array_filter([
             'type'      => 'table',
             'title'     => $this->title,
-            'icon'      => $this->icon?->value,
+            'icon'      => LucideIcons::nameOf($this->icon),
             'emptyText' => $this->emptyText,
             'columns'   => array_map(fn (ShowColumn $c) => $c->toArray(), $this->columns),
             'rows'      => $this->rows,

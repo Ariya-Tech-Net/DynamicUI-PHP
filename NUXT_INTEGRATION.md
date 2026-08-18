@@ -19,7 +19,7 @@ For an admin resource `X`, the conventional endpoints are:
 | `indexTableData`   | `{ "table_data": <DynamicTable> }`        |
 | `index`            | `{ "<resources>": <paginated collection> }` (filtered/sorted/paginated) |
 | `show`             | `{ "show": <DynamicShow> }` (read-only detail page — §6) |
-| `store` / `update` | `{ "message": "...", "id": "..." }`       |
+| `store` / `update` | `{ "message": "...", "id": "...", "redirect_to": … }` (`redirect_to` optional — §2.15) |
 
 `create` and `edit` return the **same** `DynamicForm` shape — `edit` just comes
 pre-filled with `value`s.
@@ -35,7 +35,8 @@ pre-filled with `value`s.
 ```jsonc
 {
   "submitLink": "https://api.../admin/coupons",   // where to POST/PUT the form
-  "redirectTo": "/coupons",                        // SPA route to go to on success
+  "redirectTo": "/coupons",                        // SPA route to go to on success —
+                                                   // may instead be a LIST to choose from (§2.15)
   "formMethod": "POST",                            // POST (create) | PUT (edit) | GET | DELETE
   "inputs": [ /* Field | Container, in order */ ],
   "formTitle": "Create Coupon",
@@ -45,7 +46,8 @@ pre-filled with `value`s.
 ```
 
 Submit the form to `submitLink` using `formMethod`, sending each field's `value`
-keyed by its `name`. On success, navigate to `redirectTo`.
+keyed by its `name`. On success, navigate to `redirectTo` — or, when that is an
+array rather than a string, ask the user which destination they want (§2.15).
 
 ### 2.1 Field (`DynamicInput`)
 
@@ -342,9 +344,17 @@ interface DynamicContainer {
   inputs: Array<DynamicField | DynamicContainer>;
 }
 
+// One destination offered after a successful save, when `redirectTo` is a list
+// instead of a single URL (§2.15).
+interface RedirectOption {
+  name: string;   // button label
+  url: string;    // where it goes
+  icon?: string;  // Lucide name
+}
+
 interface DynamicForm {
   submitLink: string;
-  redirectTo: string;
+  redirectTo: string | RedirectOption[];
   formMethod: 'GET' | 'POST' | 'PUT' | 'DELETE';
   inputs: Array<DynamicField | DynamicContainer>;
   formTitle: string;
@@ -644,6 +654,76 @@ Cast it on the model — the column is JSON:
 
 ```php
 protected $casts = ['features' => 'array'];
+```
+
+---
+
+### 2.15 Post-submit destination (`redirectTo`)
+
+`redirectTo` answers "where do we go once this saved?" and comes in **two
+shapes**:
+
+**A string** — navigate there, as always:
+
+```jsonc
+"redirectTo": "/invoices"
+```
+
+**An array** — the backend doesn't want to decide, so **ask the user**. Each entry
+is a destination; render them as buttons in a modal *after the server confirms the
+save*, and always offer **"stay on this page"** as well (dismissing the modal means
+exactly that):
+
+```jsonc
+"redirectTo": [
+  { "name": "Back to invoices", "url": "/invoices",              "icon": "List" },
+  { "name": "Add a payment",    "url": "/invoices/91/payments/create", "icon": "CreditCard" },
+  { "name": "Create another",   "url": "/invoices/create" }      // icon OMITTED when null
+]
+```
+
+| Key    | Required | Meaning                             |
+|--------|----------|-------------------------------------|
+| `name` | yes      | button label                        |
+| `url`  | yes      | where the button goes               |
+| `icon` | no       | Lucide icon name; OMITTED when null |
+
+**The submit response can override it.** If the `store`/`update` response body
+carries a **`redirect_to`**, that wins over the schema's `redirectTo`:
+
+```jsonc
+// POST …/admin/invoices  →
+{ "message": "Saved", "id": 91, "redirect_to": "/invoices/91" }
+```
+
+The schema is built *before* the save, so it can't name a route that depends on
+the result — the new record's id, or which branch the save took. `redirect_to`
+takes **the same two shapes** as `redirectTo` (a URL, or a list of options), so a
+backend can equally answer with a choice. When it's absent, the schema's
+`redirectTo` applies as usual.
+
+Rules:
+
+- The prompt opens **only after a successful response** — the record is already
+  stored, so every way out of the modal (a choice, ✕, backdrop, Esc) is safe.
+- Treat an **empty array**, or one with no usable entries, as "no redirect" and
+  simply stay put — never render a button whose `url`/`name` is missing.
+- A form submitted **inside a modal** (a `…/form` show action, §6.4) doesn't
+  redirect at all, so it never shows the prompt either.
+- In a tabbed form, **Save all** (§7.1.2) applies the same precedence per tab and
+  uses the first tab that resolved a destination.
+
+PHP:
+
+```php
+use AriyaTech\DynamicUI\Models\Form\RedirectOption;
+
+DynamicForm::make($submitLink, [
+    RedirectOption::make(trans('invoices::form.back'), route('invoices.index'), LucideIcons::List),
+    RedirectOption::make(trans('invoices::form.pay'), route('payments.create', $invoice), LucideIcons::CreditCard),
+    RedirectOption::make(trans('invoices::form.again'), route('invoices.create')),
+])
+// or fluently, on an existing form: ->redirectTo([...]) / ->redirectTo('/invoices')
 ```
 
 ---
@@ -984,7 +1064,9 @@ meta) under the resource key (e.g. `categories`, `coupons`, `products`).
       first query until its parents have values, and on parent change reset + re-query
       `search_url` with each dependency's `param` (§2.2).
    5. Repeatable containers: render item-containers as rows with add/remove.
-   6. Submit `value`s by `name` to `submitLink` via `formMethod`; on success go to `redirectTo`.
+   6. Submit `value`s by `name` to `submitLink` via `formMethod`; on success go to
+      the response's `redirect_to` if it sent one, else `redirectTo` — and when
+      that value is an array, prompt for the destination instead (§2.15).
 
 **Table:**
 1. Read `table_data.columns`; seed sort/paging from `defaultSort`/`perPage`.
@@ -1008,7 +1090,7 @@ itself: a title, top-level action buttons, and a set of **tabs**, each holding
   "show": {
     "title": "John Doe",
     "subtitle": "Customer",          // OMITTED when null
-    "icon": "User",                  // Lucide icon name, OMITTED when null
+    "icon": "User",                  // Lucide name OR an image URL (§6.0), OMITTED when null
     "actions": [ /* ShowAction[] — page-level buttons, OMITTED when empty */ ],
     "tabs": [ /* ShowTab[] */ ]
   }
@@ -1019,13 +1101,42 @@ itself: a title, top-level action buttons, and a set of **tabs**, each holding
 > a missing key as its default. A page with one tab (e.g. a coupon) carries a
 > single `tabs` entry keyed `"overview"`; render it without a tab bar.
 
+### 6.0 `icon`: a Lucide name **or** an image URL
+
+Every `icon` on a detail page — the page header, a tab, an action, a section, a
+list item, a field — accepts **either**:
+
+| Value                                  | Rendered as                    |
+|----------------------------------------|--------------------------------|
+| `"User"`, `"ShoppingCart"`             | the Lucide glyph of that name  |
+| `"https://cdn.example.com/logo.png"`   | `<img src>`                    |
+| `"/img/globe.svg"`                     | `<img src>` (same-origin path) |
+| `"data:image/png;base64,…"`            | `<img src>`                    |
+
+That's what lets a page show an uploaded category icon or a tenant's logo where a
+generic glyph would do. Decide by the **shape of the value**: absolute `http(s)`,
+an inline `data:image/…`, or a leading `/` ⇒ image; otherwise look the name up.
+
+Anything that is neither — `"javascript:…"`, a protocol-relative `"//host/x.png"`
+that quietly leaves the origin, a name that isn't a real icon — must render
+**nothing**. The payload is JSON a client can put anything into, so the renderer
+decides what it accepts rather than trusting the string.
+
+In PHP the icon fields are typed `LucideIcons|string|null`, so pass the enum case
+or the URL:
+
+```php
+ShowTab::make('overview', trans('customer::show.overview'), LucideIcons::User)
+DynamicShow::make($tenant->name, trans('tenant::show.tenant'), $tenant->logo_url)
+```
+
 ### 6.1 ShowTab
 
 ```jsonc
 {
   "key": "orders",                   // stable id
   "label": "Orders",
-  "icon": "ShoppingCart",            // OMITTED when null
+  "icon": "ShoppingCart",            // Lucide name or image URL (§6.0), OMITTED when null
   "count": 12,                       // small count badge on the tab; OMITTED when null
   "sections": [ /* Section[] */ ]
 }
@@ -1197,7 +1308,7 @@ URL. Used at the page top, on a list item, or on a table.
 ```jsonc
 {
   "label": "Delete",
-  "icon": "Trash2",                  // OMITTED when null
+  "icon": "Trash2",                  // Lucide name or image URL (§6.0), OMITTED when null
   "emitName": "deleteButtonClicked", // present ⇒ emit this event (confirm, call, refresh)
   "link": "https://…",               // present ⇒ navigate / call
   "method": "POST",                  // optional HTTP method for a link call
@@ -1215,6 +1326,17 @@ If `emitName` is present, emit it and handle it on the frontend; otherwise treat
 > status** (`…/status/form`) buttons work: tap → fetch the form → show modal →
 > submit → refresh. A `link` with `method: POST` (e.g. **Accept**/**Reject**) is
 > instead called directly, no form.
+
+> **Re-fetch after an action.** Any action that CHANGES the record (a `method`
+> link, or an action form that submitted) must be followed by a fresh `GET` of the
+> **show endpoint** — otherwise the page keeps rendering the state it had before
+> the action, and a status badge or a `count` silently lies. Actions the frontend
+> handles itself (`emitName`) are the host's to refresh once its own call resolves.
+
+> **The open tab lives in the URL hash.** `…/orders/91/show#items` selects the
+> `items` tab, so a reload comes back to it — and an action that navigates away
+> carries it along, which is how **Edit** opens the same tab of the edit form
+> (§7). A key the destination doesn't have falls back to its first tab.
 
 ### 6.5 TypeScript types (show)
 
@@ -1267,7 +1389,8 @@ interface DynamicShow { title: string; subtitle?: string; icon?: string; actions
 
 1. Render `title`/`subtitle`/`icon` and the page `actions` (§6.4).
 2. Render the `tabs` bar (skip it when there's a single tab); show each tab's
-   `label`/`icon` and its `count` badge when present.
+   `label`/`icon` and its `count` badge when present. Open the tab named in the
+   URL hash (else the first), and keep the hash in step as the user switches.
 3. For the active tab, render each section by `type`:
    - `key_value` → a `columns`-wide grid of `fields`; render each field by its
      `type` (§6.3), with its `icon`.
@@ -1281,7 +1404,10 @@ interface DynamicShow { title: string; subtitle?: string; icon?: string; actions
      with the row's raw value; show `emptyText` when no rows; render table
      `actions`.
 4. Wire every `ShowAction`: `emitName` ⇒ emit + handle (confirm/call/refresh);
-   else navigate/call `link` (with `method`).
+   else navigate/call `link` (with `method`). Re-fetch the show endpoint after any
+   action that changed the record, and forward the open tab's hash when navigating.
+5. Render every `icon` by the shape of its value — Lucide name, or `<img>` for a
+   URL / `data:image` / same-origin path (§6.0); anything else renders nothing.
 
 ---
 
@@ -1307,6 +1433,7 @@ record for that patient):
     "title": "Aziz Mel",
     "subtitle": "Edit patient",       // OMITTED when null
     "icon": "User",                   // Lucide icon name, OMITTED when null
+    "saveAll": true,                  // show the batch "Save all" button — DEFAULT true
     "tabs": [
       {
         "key": "public",
@@ -1347,6 +1474,36 @@ as §2 (selects, containers, validation, …) and submit it on its own to its ow
 `submitLink`/`formMethod`, navigating to its own `redirectTo` on success. Tabs are
 **independent** — submitting one does not touch the others.
 
+### 7.1.1 Which tab opens
+
+Same rule as a show page (§6.6): the **URL hash** picks the tab —
+`…/patients/9/edit#records` opens `records`, and switching tabs rewrites the hash
+(`replaceState`, so Back isn't flooded). This is what makes **Edit** from
+`…/patients/9/show#records` land on the records tab of the form instead of tab #1.
+An unknown key falls back to the first tab, so forwarding a hash is always safe.
+
+### 7.1.2 `saveAll` — submitting every tab at once
+
+Tabs are independent, but they're usually filled in one sitting, so the page also
+offers one **"Save all"** button above the tab bar. `saveAll` on the `TabbedForm`
+controls it: **default `true`**, send `false` to hide it (for a page whose tabs
+must be saved deliberately one at a time). Only an explicit `false` hides it — a
+missing key means "show it".
+
+Behaviour of the button:
+
+1. Submit the tabs **in order, one at a time** — tabs of a page often depend on
+   each other, and a serial run reports progress in an order the user can follow.
+2. Mark each tab on its header as it resolves: **✓** stored, **✗** failed.
+3. Don't stop at a failure — carry on so the remaining tabs still get their turn.
+4. If anything failed, **open the first failing tab** (its inline field errors are
+   already rendered) and go no further.
+5. Only when **every** tab is in, honour the redirect: the first tab that declares
+   a `redirectTo` wins, prompting for a destination when that is a list (§2.15).
+6. A **second click re-sends only what's still missing** — a tab already marked ✓
+   is skipped, so a saved tab is never POSTed twice. A tab saved through its own
+   submit button counts as ✓ too.
+
 ### 7.2 TypeScript types (tabbed form)
 
 ```ts
@@ -1362,6 +1519,7 @@ interface TabbedForm {
   title: string;
   subtitle?: string;
   icon?: string;        // Lucide name
+  saveAll?: boolean;    // batch save button; absent ⇒ true (§7.1.2)
   tabs: FormTab[];
 }
 ```
@@ -1370,9 +1528,14 @@ interface TabbedForm {
 
 1. Under `data`: if `tabs` is present render a `TabbedForm`, else a `DynamicForm` (§2).
 2. Render `title`/`subtitle`/`icon` and the tab bar — each tab's `label`/`icon` and
-   its `count` badge when present.
+   its `count` badge when present. Open the tab named in the URL hash, else the
+   first (§7.1.1).
 3. For the active tab, render `tab.form` as a normal form (§2 + the form checklist
-   in §5): its own fields, submit, validation and `redirectTo`.
+   in §5): its own fields, submit, validation and `redirectTo`. Keep every tab's
+   body **mounted** (hide it, don't destroy it) so unsaved input survives a tab
+   switch — and so **Save all** can submit a tab the user never opened.
+4. Unless `saveAll` is `false`, render the batch **Save all** button and follow
+   §7.1.2 — serial submit, per-tab ✓/✗, retry only what's missing.
 
 ---
 

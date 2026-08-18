@@ -22,13 +22,14 @@ class ListSection implements ShowSection, JsonSerializable {
     public array $items = [];
 
     public function __construct(
-        public ?string      $title = null,
-        public ?LucideIcons $icon = null,
-        public ?string      $emptyText = null,
+        public ?string                 $title = null,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
+        public ?string                 $emptyText = null,
     ) {
     }
 
-    public static function make(?string $title = null, ?LucideIcons $icon = null, ?string $emptyText = null): self
+    public static function make(?string $title = null, LucideIcons|string|null $icon = null, ?string $emptyText = null): self
     {
         return new self($title, $icon, $emptyText);
     }
@@ -56,7 +57,7 @@ class ListSection implements ShowSection, JsonSerializable {
         return array_filter([
             'type'      => 'list',
             'title'     => $this->title,
-            'icon'      => $this->icon?->value,
+            'icon'      => LucideIcons::nameOf($this->icon),
             'emptyText' => $this->emptyText,
             'items'     => array_map(fn (ListItem $i) => $i->toArray(), $this->items),
         ], fn ($v) => $v !== null);

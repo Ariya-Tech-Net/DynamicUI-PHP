@@ -11,6 +11,63 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.1.5] — 2026-08-19
+
+Pairs with `@ariyatech/dynamic-ui` **1.1.5**, which renders all four additions below.
+Shared contract: `NUXT_INTEGRATION.md` §2.15 (`redirectTo` / `redirect_to`), §6.0
+(icon as URL), §7 (`saveAll`).
+
+### Added
+
+- **`redirectTo` accepts a LIST of destinations, not just a URL.** Pass
+  `RedirectOption`s to `DynamicForm::make()` (or the new fluent `redirectTo()`) and the
+  frontend stops deciding for the user: once the save succeeds it offers those
+  destinations as buttons, plus *"stay on this page"*.
+
+  ```php
+  DynamicForm::make($submitLink, [
+      RedirectOption::make(trans('invoices::form.back'),  route('nuxt.invoices.index'), LucideIcons::List),
+      RedirectOption::make(trans('invoices::form.again'), route('nuxt.invoices.create')),
+  ])
+  ```
+
+  `RedirectOption::make($name, $url, ?LucideIcons $icon = null)` · `icon(LucideIcons)`
+  → `{ name, url, icon }` (null icon stripped). A plain string still ships as-is and
+  behaves exactly as before, so nothing existing changes.
+
+  The schema is built *before* the save, though, so it can't name a route that depends
+  on the result — return a **`redirect_to`** from `store`/`update` for that. It
+  overrides the schema's `redirectTo` and takes the same two shapes:
+  `['message' => …, 'id' => $invoice->id, 'redirect_to' => "/invoices/{$invoice->id}"]`.
+
+- **`TabbedForm::saveAll(bool)`** — controls the frontend's batch **Save all** button
+  above the tabs, which submits every tab in order, ticks the ones that landed, crosses
+  the ones that didn't, and on a retry re-sends only what's still missing. **On by
+  default** (`saveAll` is always emitted, so the payload is self-describing); pass
+  `false` for a page whose tabs must be saved deliberately one at a time — e.g. a tab
+  that emails the customer on save.
+
+- **A detail page's `icon` may be an image URL, not only a `LucideIcons` case.** Every
+  icon field on the show models — `DynamicShow`, `ShowTab`, `ShowAction`, `ShowField`,
+  `KeyValueSection`, `ListSection`, `ListItem`, `TableSection`, `CustomSection` — is now
+  typed `LucideIcons|string|null`, so a record with its own artwork shows it instead of a
+  generic glyph: `DynamicShow::make($tenant->name, $subtitle, $tenant->logo_url)`. The
+  frontend decides by the shape of the value (absolute `http(s)`, `data:image/…`, or a
+  leading `/` ⇒ `<img>`; otherwise a Lucide name), and renders nothing for anything else.
+  The unwrap lives once in the new **`LucideIcons::nameOf()`** helper, which serializes
+  an enum case or a raw string and collapses `''` to null so it's stripped like a
+  missing icon. Enum cases keep working unchanged.
+
+### Changed
+
+- **Tab `key`s now decide which tab the frontend opens** — they're carried in the URL
+  hash (`…/patients/9/show#records`), so a show page's Edit action hands its open tab to
+  the matching `TabbedForm`. Nothing to change in existing code, but keep a `ShowTab`'s
+  key equal to the `FormTab` key that edits it and "I was on tab #3, I hit Edit" lands
+  on tab #3. An unknown key falls back to the first tab.
+
+---
+
 ## [v1.1.4] — 2026-08-02
 
 ### Added

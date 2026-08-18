@@ -259,7 +259,8 @@ public function getDynamicForm(?Member $member = null): DynamicForm
         // where the form POSTs (create vs edit)
         submitLink: $member ? route('admin.members.edit', ['member' => $member->id])
                             : route('admin.members.create'),
-        redirectTo: '/members', // frontend route to go to after success
+        redirectTo: '/members', // frontend route to go to after success — or a
+                                // RedirectOption[] to let the user pick (see below)
     )
         ->method(FormMethods::Post)
         ->title($member ? trans('about::form.edit_member') : trans('about::form.create_member'))
@@ -436,6 +437,44 @@ class MemberRequest extends FormRequest
 
 ---
 
+### Where the user lands after saving
+
+`redirectTo` is normally one route. Hand it a list of **`RedirectOption`**s instead
+and the frontend asks — the options as buttons, plus *"stay on this page"* — right
+after the server confirms the save:
+
+```php
+use App\DynamicUI\Models\Form\RedirectOption;
+
+return DynamicForm::make(
+    submitLink: route('admin.invoices.create'),
+    redirectTo: [
+        RedirectOption::make(trans('invoices::form.back'),  '/invoices',        LucideIcons::List),
+        RedirectOption::make(trans('invoices::form.again'), '/invoices/create', LucideIcons::Plus),
+    ],
+)
+```
+
+The schema is built **before** the save, though, so it can't name a route that
+depends on the result. When the destination needs the new record, return a
+`redirect_to` from the store/update endpoint instead — it overrides `redirectTo`
+and takes the same two shapes:
+
+```php
+public function store(MemberRequest $request)
+{
+    $member = $this->repository->create($request->validated());
+
+    return $this->jsonResponse([
+        'message'     => trans('about::form.saved'),
+        'id'          => $member->id,
+        'redirect_to' => "/members/{$member->id}/show",   // or a RedirectOption[]
+    ]);
+}
+```
+
+---
+
 ## 5. State 2b — Tabbed form
 
 When one screen needs **several forms** (e.g. project details + milestones +
@@ -470,6 +509,17 @@ public function getTabbedForm(?Project $project = null): TabbedForm
 Each `FormTab` carries its **own** `submitLink`/`formMethod`, so tabs POST
 independently. The frontend detects a tabbed form by the presence of `data.tabs`.
 
+Two things ride on that structure:
+
+- **One button saves them all.** By default the frontend renders a **Save all**
+  button above the tabs: it submits each tab in turn, ticks the ones that landed,
+  crosses the ones that didn't, opens the first failure, and on a second click
+  re-sends only what's still missing. Call `->saveAll(false)` on the `TabbedForm`
+  to hide it when tabs must be saved deliberately one at a time.
+- **The tab keys are the URL hash.** `…/projects/7/edit#milestones` opens the
+  milestones tab. Use the **same keys** as the matching `ShowTab`s and the show
+  page's Edit action lands the user on the tab they were already reading.
+
 ---
 
 ## 6. State 3 — Detail / show page
@@ -485,6 +535,18 @@ more **sections** (or **tabs** of sections).
 | `KeyValueSection` | a grid of label/value fields | `ShowField`s |
 | `ListSection` | a list of cards (addresses, links) | `ListItem`s (each holds `ShowField`s) |
 | `TableSection` | an inline table (line items, history) | `columns()` + `rows()` |
+
+Every icon on the page — header, tab, action, section, list item, field — takes a
+`LucideIcons` case **or an image URL**, so a record with its own artwork shows it
+instead of a generic glyph:
+
+```php
+DynamicShow::make($brand->name, trans('brand::show.brand'), $brand->logo_url)
+    ->tab(ShowTab::make('overview', trans('brand::show.overview'), LucideIcons::Info));
+```
+
+An absolute `http(s)` URL, a `data:image/…`, or a same-origin `/path` renders as an
+`<img>`; anything else is looked up as a Lucide name.
 
 ### 6.2 Repository — `getDynamicShow`
 

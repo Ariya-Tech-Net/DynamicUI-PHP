@@ -23,13 +23,14 @@ class ListItem implements Arrayable, JsonSerializable {
     public array $actions = [];
 
     public function __construct(
-        public ?string      $title = null,
-        public ?string      $subtitle = null,
-        public ?LucideIcons $icon = null,
+        public ?string                 $title = null,
+        public ?string                 $subtitle = null,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
     ) {
     }
 
-    public static function make(?string $title = null, ?string $subtitle = null, ?LucideIcons $icon = null): self
+    public static function make(?string $title = null, ?string $subtitle = null, LucideIcons|string|null $icon = null): self
     {
         return new self($title, $subtitle, $icon);
     }
@@ -63,7 +64,7 @@ class ListItem implements Arrayable, JsonSerializable {
         return array_filter([
             'title'    => $this->title,
             'subtitle' => $this->subtitle,
-            'icon'     => $this->icon?->value,
+            'icon'     => LucideIcons::nameOf($this->icon),
             'fields'   => $this->fields ? array_map(fn (ShowField $f) => $f->toArray(), $this->fields) : null,
             'actions'  => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
         ], fn ($v) => $v !== null);

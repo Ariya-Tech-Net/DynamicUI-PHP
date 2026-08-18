@@ -20,14 +20,15 @@ class ShowTab implements Arrayable, JsonSerializable {
     public array $sections = [];
 
     public function __construct(
-        public string       $key,
-        public string       $label,
-        public ?LucideIcons $icon = null,
-        public ?int         $count = null,
+        public string                  $key,
+        public string                  $label,
+        // A Lucide name, or an image URL the frontend renders as an <img> (§6).
+        public LucideIcons|string|null $icon = null,
+        public ?int                    $count = null,
     ) {
     }
 
-    public static function make(string $key, string $label, ?LucideIcons $icon = null, ?int $count = null): self
+    public static function make(string $key, string $label, LucideIcons|string|null $icon = null, ?int $count = null): self
     {
         return new self($key, $label, $icon, $count);
     }
@@ -62,7 +63,7 @@ class ShowTab implements Arrayable, JsonSerializable {
         return array_filter([
             'key'      => $this->key,
             'label'    => $this->label,
-            'icon'     => $this->icon?->value,
+            'icon'     => LucideIcons::nameOf($this->icon),
             'count'    => $this->count,
             'sections' => array_map(fn (ShowSection $s) => $s->toArray(), $this->sections),
         ], fn ($v) => $v !== null);
