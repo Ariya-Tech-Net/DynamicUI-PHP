@@ -70,7 +70,8 @@ class BackupDatabaseToTelegram extends Command
         $this->info("Dump written ({$size}). Sending to Telegram…");
 
         $caption = sprintf(
-            "%s — database backup\nconnection: %s\ndatabase: %s\nsize: %s\n%s",
+            "%s \n %s — database backup\nconnection: %s\ndatabase: %s\nsize: %s\n%s",
+            config('app.url', 'App_URL'),
             config('app.name', 'App'),
             $connection,
             $db['database'] ?? '—',

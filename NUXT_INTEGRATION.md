@@ -82,7 +82,8 @@ array rather than a string, ask the user which destination they want (§2.15).
 | `time`     | time picker (clock; `HH:MM`, no date) |
 | `boolean`  | checkbox / switch               |
 | `color`    | colour picker                   |
-| `file`     | file upload                     |
+| `file`     | file upload — **any** type; picker shows name + size + a link to the stored file |
+| `image`    | image upload — picker shows a thumbnail + full-screen viewer, and accepts images only |
 | `textAria` | textarea                        |
 | `textEditor` | rich-text / WYSIWYG editor (value is an **HTML string**) |
 | `select`   | dropdown (see `SelectInput`)    |
@@ -92,6 +93,13 @@ array rather than a string, ask the user which destination they want (§2.15).
 > **`textEditor`** renders a rich-text editor (TipTap, Quill, …). Submit the
 > editor's **HTML** as the field `value` (a string). Show it back read-only with
 > the `html` show-field type (§6.3), which renders trusted HTML.
+
+> **`file` vs `image` — pick the right one.** They submit identically (see below),
+> but they are *not* interchangeable in the UI: `image` renders a thumbnail picker
+> with a full-screen viewer and **rejects anything that isn't an image**, while
+> `file` takes any type and renders a name/size row with a link to the stored file.
+> Send `image` only for fields that really are images — a `file` field rendered as
+> an image picker silently swallows the PDF the user chose.
 
 > **File uploads (`file`) & multipart.** A `file` field submits the chosen file,
 > so the whole form must be sent as `multipart/form-data` (not JSON) whenever any

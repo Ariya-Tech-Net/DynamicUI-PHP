@@ -66,6 +66,18 @@ Shared contract: `NUXT_INTEGRATION.md` §2.15 (`redirectTo` / `redirect_to`), §
   key equal to the `FormTab` key that edits it and "I was on tab #3, I hit Edit" lands
   on tab #3. An unknown key falls back to the first tab.
 
+- **`DynamicInput::file()` vs `image()` documented as the distinct widgets they are.**
+  No payload change — both types already existed — but the frontend used to render
+  them with the same image picker, which *rejected* non-images. It no longer does
+  (`@ariyatech/dynamic-ui` 1.1.5), so the choice now matters: send `image` only for
+  pictures, `file` for anything else.
+
+- **The Telegram backup caption now leads with `app.url`.** One chat usually collects the
+  dumps from several deployments, and `app.name` is often identical across them — staging
+  and production announce themselves the same way, so you can't tell which host a dump
+  came from without opening it. The URL goes on its own first line, above the existing
+  name/connection/database/size block, and falls back to `App_URL` when unset.
+
 ---
 
 ## [v1.1.4] — 2026-08-02

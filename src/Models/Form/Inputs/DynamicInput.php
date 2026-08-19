@@ -139,12 +139,22 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return static::make($name, $label)->type(DynamicInputTypes::Color);
     }
 
+    /**
+     * An upload of ANY file type — the frontend shows a name/size row with a link
+     * to the stored file (existing value = its URL). Use {@see image()} for
+     * pictures: that widget previews a thumbnail but also **rejects non-images**,
+     * so a contract or spreadsheet sent as `image` can't be picked at all.
+     */
     public static function file(string $name, string $label): static
     {
         return static::make($name, $label)->type(DynamicInputTypes::File);
     }
 
-    /** An image upload — a `file` the frontend previews (existing value = its URL). */
+    /**
+     * An image upload — the frontend previews a thumbnail with a full-screen
+     * viewer and accepts images only (existing value = its URL). For anything
+     * else, use {@see file()}.
+     */
     public static function image(string $name, string $label): static
     {
         return static::make($name, $label)->type(DynamicInputTypes::Image);
