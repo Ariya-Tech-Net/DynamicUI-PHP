@@ -146,6 +146,30 @@ sections provides both slots on the same component:
 
 ---
 
+## Page backdrop
+
+A detail page can carry its own backdrop — a tenant's brand colour, a cover image:
+
+```php
+DynamicShow::make($tenant->name, __('Tenant'), $tenant->logo_url)
+    ->background('#0b1220')            // or $tenant->cover_url
+```
+
+| Value | Result |
+|-------|--------|
+| `#0b1220`, `#fff` | background colour |
+| `https://cdn…/cover.jpg`, `/img/bg.png`, `data:image/png;base64,…` | background image, cover-fitted and centred |
+| anything else (`//host/x.png`, `javascript:…`, a bare word) | **ignored** — the page keeps its default surface |
+
+When a backdrop is set the page renders as a padded, rounded panel instead of a
+tint bleeding to the viewport edge.
+
+> The frontend **validates** the value before it reaches the `style` attribute
+> rather than interpolating it — a raw quote or paren would otherwise close the
+> CSS `url()` and let the rest of the string be parsed as further declarations.
+> An unrecognised value therefore degrades to the default surface. Same key, same
+> rules on `DynamicForm` and `TabbedForm` (see **Forms**).
+
 ## Tabs
 
 `DynamicShow` creates an implicit `overview` tab if you call `->section()` without ever

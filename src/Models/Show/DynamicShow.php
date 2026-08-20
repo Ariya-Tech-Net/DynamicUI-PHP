@@ -44,12 +44,27 @@ class DynamicShow implements Arrayable, JsonSerializable {
         public ?string                 $subtitle = null,
         // A Lucide name, or an image URL the frontend renders as an <img> (§6).
         public LucideIcons|string|null $icon = null,
+        // A hex colour or image URL painted behind the page (§6.7).
+        public ?string                 $background = null,
     ) {
     }
 
     public static function make(string $title, ?string $subtitle = null, LucideIcons|string|null $icon = null): self
     {
         return new self($title, $subtitle, $icon);
+    }
+
+    /**
+     * A backdrop for this page: a hex colour (`#0f172a`, `#fff`) or an image URL
+     * under the same rules an icon uses — absolute `http(s)`, a base64
+     * `data:image/…`, or a root-relative path. The frontend VALIDATES it before it
+     * reaches the style attribute and ignores anything else, so an unrecognised
+     * value degrades to the default surface rather than breaking the page.
+     */
+    public function background(?string $background): self
+    {
+        $this->background = $background;
+        return $this;
     }
 
     public function action(ShowAction $action): self
@@ -130,6 +145,7 @@ class DynamicShow implements Arrayable, JsonSerializable {
             'title'    => $this->title,
             'subtitle' => $this->subtitle,
             'icon'     => LucideIcons::nameOf($this->icon),
+            'background' => $this->background,
             'actions'  => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
             'tabs'     => array_map(fn (ShowTab $t) => $t->toArray(), $this->tabs),
         ], fn ($v) => $v !== null);

@@ -231,6 +231,24 @@ string.
 
 ---
 
+## Form backdrop
+
+`DynamicForm` and `TabbedForm` both take an optional `background` — a hex colour
+or an image URL:
+
+```php
+DynamicForm::make($submitLink, '/invoices')->background('#0f172a')
+TabbedForm::make($patient->name)->background($clinic->brand_color)
+```
+
+Accepted values are a hex colour (`#0f172a`, `#fff`), an absolute `http(s)` URL, a
+base64 `data:image/…`, or a root-relative `/img/bg.png`; an image is cover-fitted
+and centred. Anything else is ignored and the form keeps its default surface —
+the value is validated before it reaches a `style` attribute, never interpolated.
+Omit it (or pass `null`) and the key is absent from the payload.
+
+Show pages take the same key with the same rules — see **Show Pages**.
+
 ## Containers, repeatable rows, translations
 
 ```php

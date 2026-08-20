@@ -363,6 +363,7 @@ interface RedirectOption {
 interface DynamicForm {
   submitLink: string;
   redirectTo: string | RedirectOption[];
+  background?: string;   // hex colour or image URL (§2.16)
   formMethod: 'GET' | 'POST' | 'PUT' | 'DELETE';
   inputs: Array<DynamicField | DynamicContainer>;
   formTitle: string;
@@ -732,6 +733,52 @@ DynamicForm::make($submitLink, [
     RedirectOption::make(trans('invoices::form.again'), route('invoices.create')),
 ])
 // or fluently, on an existing form: ->redirectTo([...]) / ->redirectTo('/invoices')
+```
+
+---
+
+### 2.16 Backdrop (`background`)
+
+A form may carry its own **backdrop** — a tenant's brand colour, a watermark behind
+a certificate form. It's one optional key, **OMITTED when unset**:
+
+```jsonc
+{
+  "submitLink": "…",
+  "background": "#0f172a",      // or "https://cdn.example.com/paper.png"
+  "inputs": [ … ]
+}
+```
+
+| Value                                | Rendered as                                   |
+|--------------------------------------|-----------------------------------------------|
+| `"#0f172a"`, `"#fff"`                | `background-color`                            |
+| `"https://cdn.example.com/bg.jpg"`   | `background-image`, cover-fitted and centred  |
+| `"/img/paper.png"`                   | same (same-origin path)                       |
+| `"data:image/png;base64,…"`          | same (inline image)                           |
+| anything else                        | **nothing** — the default surface is kept     |
+
+The accepted image sources are exactly the ones §6.0 lists for an `icon`, and the
+same two exclusions apply: a protocol-relative `//host/bg.png` quietly leaves the
+origin, and `javascript:` is not a URL here.
+
+> **Validate before rendering — do not interpolate.** This value reaches a `style`
+> attribute, so a raw `"` or `)` in it would close the `url()` and let the rest of
+> the string be parsed as further CSS declarations. Match the colour against a hex
+> pattern, match the URL against the allowed schemes, and refuse any candidate
+> still containing a quote, paren, backslash or whitespace. A `;` is safe *inside*
+> the quoted `url("…")` once those are gone — and must stay allowed, since every
+> base64 data URL contains one.
+
+Same key, same rules, in three places: a `DynamicForm` (§2), a `TabbedForm` (§7),
+and a `DynamicShow` (§6.7).
+
+In PHP it's a fluent setter on all three:
+
+```php
+DynamicForm::make($submitLink, $redirectTo)->background('#0f172a')
+TabbedForm::make($patient->name)->background($clinic->brand_color)
+DynamicShow::make($tenant->name)->background($tenant->cover_url)
 ```
 
 ---
@@ -1390,12 +1437,13 @@ type ShowSection =
 
 interface ShowTab { key: string; label: string; icon?: string; count?: number; sections: ShowSection[]; }
 
-interface DynamicShow { title: string; subtitle?: string; icon?: string; actions?: ShowAction[]; tabs: ShowTab[]; }
+interface DynamicShow { title: string; subtitle?: string; icon?: string; background?: string; actions?: ShowAction[]; tabs: ShowTab[]; }
 ```
 
 ### 6.6 Rendering checklist (show)
 
-1. Render `title`/`subtitle`/`icon` and the page `actions` (§6.4).
+1. Render `title`/`subtitle`/`icon` and the page `actions` (§6.4). Paint the
+   optional `background` behind the page (§6.7) — validated, never interpolated.
 2. Render the `tabs` bar (skip it when there's a single tab); show each tab's
    `label`/`icon` and its `count` badge when present. Open the tab named in the
    URL hash (else the first), and keep the hash in step as the user switches.
@@ -1416,6 +1464,29 @@ interface DynamicShow { title: string; subtitle?: string; icon?: string; actions
    action that changed the record, and forward the open tab's hash when navigating.
 5. Render every `icon` by the shape of its value — Lucide name, or `<img>` for a
    URL / `data:image` / same-origin path (§6.0); anything else renders nothing.
+
+---
+
+### 6.7 Backdrop (`background`)
+
+A detail page takes the same optional `background` key a form does — a hex colour
+or an image URL, with the identical accept/reject rules and the identical
+"validate, never interpolate" requirement. See **§2.16** for the full table; it is
+the same contract, and the frontend shares one implementation for both.
+
+```jsonc
+{
+  "show": {
+    "title": "Acme Corp",
+    "icon": "https://cdn.example.com/acme-logo.png",   // §6.0
+    "background": "#0b1220",                            // OMITTED when unset
+    "tabs": [ … ]
+  }
+}
+```
+
+When a page carries one, render it as a padded, rounded panel rather than a bare
+tint bleeding to the viewport edge.
 
 ---
 
@@ -1527,6 +1598,7 @@ interface TabbedForm {
   title: string;
   subtitle?: string;
   icon?: string;        // Lucide name
+  background?: string;  // hex colour or image URL (§2.16)
   saveAll?: boolean;    // batch save button; absent ⇒ true (§7.1.2)
   tabs: FormTab[];
 }

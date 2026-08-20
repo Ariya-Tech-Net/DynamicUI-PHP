@@ -39,6 +39,8 @@ class DynamicForm implements Arrayable, JsonSerializable {
     public string $formTitle;
     public ?string $cancelButtonTitle;
     public ?string $actionButtonTitle;
+    /** Hex colour or image URL painted behind the form (§2.16); null ⇒ default surface. */
+    public ?string $background = null;
 
     public function __construct(
         string       $submitLink,
@@ -86,6 +88,19 @@ class DynamicForm implements Arrayable, JsonSerializable {
     public function redirectTo(string|array $to): self
     {
         $this->redirectTo = $to;
+        return $this;
+    }
+
+    /**
+     * A backdrop for this page: a hex colour (`#0f172a`, `#fff`) or an image URL
+     * under the same rules an icon uses — absolute `http(s)`, a base64
+     * `data:image/…`, or a root-relative path. The frontend VALIDATES it before it
+     * reaches the style attribute and ignores anything else, so an unrecognised
+     * value degrades to the default surface rather than breaking the page.
+     */
+    public function background(?string $background): self
+    {
+        $this->background = $background;
         return $this;
     }
 
@@ -198,7 +213,7 @@ class DynamicForm implements Arrayable, JsonSerializable {
             return $this->toDevArray();
         }
 
-        return [
+        $data = [
             'submitLink'        => $this->submitLink,
             // A string ships as-is; a list of destinations is serialized like any
             // other value object, so the frontend gets [{name, url, icon?}, …].
@@ -217,6 +232,17 @@ class DynamicForm implements Arrayable, JsonSerializable {
             'cancelButtonTitle' => $this->cancelButtonTitle,
             'actionButtonTitle' => $this->actionButtonTitle,
         ];
+
+        // Unlike the keys above — which the contract documents as nullable and the
+        // frontend already expects to see — `background` is OMITTED when unset,
+        // matching how every other optional field ships. Only add it when there is
+        // something to say.
+        if ($this->background !== null)
+        {
+            $data['background'] = $this->background;
+        }
+
+        return $data;
     }
 
     /** Flatten every input to {name, value, type} — no form structure. */

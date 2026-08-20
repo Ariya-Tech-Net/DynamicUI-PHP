@@ -11,6 +11,41 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.2.0] — 2026-08-21
+
+Pairs with `@ariyatech/dynamic-ui` **1.2.0** — `background` is a shared payload key
+(`NUXT_INTEGRATION.md` §2.16, §6.7).
+
+### Added
+
+- **`->background()` on `DynamicForm`, `TabbedForm` and `DynamicShow`.** A page-level
+  backdrop for the surface behind the content — a tenant's brand colour, a cover image,
+  a watermark behind a certificate form:
+
+  ```php
+  DynamicForm::make($submitLink, '/invoices')->background('#0f172a')
+  TabbedForm::make($patient->name)->background($clinic->brand_color)
+  DynamicShow::make($tenant->name)->background($tenant->cover_url)
+  ```
+
+  Takes a hex colour (`#0f172a`, `#fff`) or an image URL under the same sources an
+  `icon` accepts — absolute `http(s)`, a base64 `data:image/…`, or a root-relative
+  path — and the frontend cover-fits an image. **The key is omitted from the payload
+  when unset**, so nothing changes for a page that doesn't ask for one, and passing
+  `null` removes it again.
+
+  Anything the frontend doesn't recognise is ignored and the default surface is kept:
+  it validates the value before it reaches a `style` attribute rather than
+  interpolating it, so a protocol-relative `//host/bg.png`, a `javascript:` string, or
+  a value carrying a quote or paren cannot inject CSS. Don't rely on that as your only
+  guard — a `background` sourced from user input should still be validated here.
+
+  `TabbedForm::make()` gained a matching fourth argument, and `DynamicShow`'s
+  constructor a fourth promoted property, so the backdrop can be set at construction
+  as well as fluently.
+
+---
+
 ## [v1.1.5] — 2026-08-19
 
 Pairs with `@ariyatech/dynamic-ui` **1.1.5**, which renders all four additions below.

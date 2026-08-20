@@ -748,6 +748,32 @@ Modifiers: `->value()` `->required(bool)` `->optional()` `->placeholder()`
 `OrderableListInput`: `->fromModels($models, label:, description:, image:)` /
 `->items([...])` — a drag-sortable list that submits `[{id, index}]` (§8.5).
 
+### 8.1b Page backdrops — `->background()`
+
+Three page-level builders take an optional backdrop: `DynamicForm`, `TabbedForm`
+and `DynamicShow`.
+
+```php
+DynamicForm::make($submitLink, '/invoices')
+    ->background('#0f172a')                    // hex colour
+
+TabbedForm::make($patient->name)
+    ->background($clinic->brand_color)         // whatever the tenant configured
+
+DynamicShow::make($tenant->name)
+    ->background($tenant->cover_url)           // an image, cover-fitted + centred
+```
+
+| Value | Result |
+|-------|--------|
+| `#0f172a`, `#fff` | background colour |
+| `https://cdn…/bg.jpg`, `/img/bg.png`, `data:image/png;base64,…` | background image |
+| anything else (incl. `//host/x.png`, `javascript:…`) | **ignored** — default surface |
+
+The frontend validates the value before it reaches a `style` attribute rather than
+interpolating it, so a bad value degrades to the default rather than injecting CSS.
+Pass `null`, or don't call it, and the key is absent from the payload entirely.
+
 ### 8.2 Table columns — `TableColumn::`
 
 `text` `number` `boolean` `date` `select($k,$allowed,$label)`

@@ -300,8 +300,8 @@ public function getDynamicForm(?Coupon $coupon = null): DynamicForm
 ```
 
 Builder methods: `make($submitLink, $redirectTo)` · `redirectTo(string|array)` ·
-`method(FormMethods)` · `title($s)` · `cancelButton(?$s)` · `actionButton(?$s)` ·
-`add($fieldOrContainer)` · `addMany(iterable)`.
+`background(?string)` · `method(FormMethods)` · `title($s)` · `cancelButton(?$s)` ·
+`actionButton(?$s)` · `add($fieldOrContainer)` · `addMany(iterable)`.
 
 The same method serves **create** (`$coupon === null`) and **edit** (a model is
 passed) — pass `->value($model?->field)` everywhere and the form pre-fills.
@@ -928,9 +928,28 @@ DynamicShow::make($patient->name, trans('patient::show.patient'), LucideIcons::U
 ```
 
 Builder methods: `make($title, ?$subtitle = null, LucideIcons|string|null $icon = null)` ·
-`action(ShowAction)` · `actions(ShowAction[])` · `tab(ShowTab)` ·
+`background(?string)` · `action(ShowAction)` · `actions(ShowAction[])` · `tab(ShowTab)` ·
 `addMany(ShowTab[])` · `section(ShowSection)` (flat, tab-less pages).
-`toArray()` → `{ title, subtitle, icon, actions, tabs | sections }`.
+`toArray()` → `{ title, subtitle, icon, background, actions, tabs | sections }`.
+
+### Backdrop: `background()`
+
+Every page-level builder takes an optional backdrop — a hex colour or an image URL:
+
+```php
+DynamicForm::make($submitLink, $redirectTo)->background('#0f172a')
+TabbedForm::make($patient->name)->background($clinic->brand_color)
+DynamicShow::make($tenant->name)->background($tenant->cover_url)
+```
+
+Accepted: `#0f172a` / `#fff`, an absolute `http(s)` URL, a base64 `data:image/…`,
+or a root-relative `/img/bg.png` — an image is cover-fitted and centred. Anything
+else is **ignored** and the surface keeps its default, because the frontend
+validates the value before it reaches a `style` attribute rather than
+interpolating it (a raw quote or paren would otherwise close the `url()` and let
+the rest of the string become CSS). Omit it — or pass `null` — for no backdrop;
+the key is then absent from the payload entirely. Contract: `NUXT_INTEGRATION.md`
+§2.16 / §6.7.
 
 ### Icons: a Lucide case **or** an image URL
 

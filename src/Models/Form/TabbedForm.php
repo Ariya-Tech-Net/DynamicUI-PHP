@@ -37,18 +37,33 @@ class TabbedForm implements Arrayable, JsonSerializable {
         public string       $title,
         public ?string      $subtitle = null,
         public ?LucideIcons $icon = null,
+        // A hex colour or image URL painted behind the whole tabbed page (§2.16).
+        public ?string      $background = null,
     ) {
     }
 
-    public static function make(string $title, ?string $subtitle = null, ?LucideIcons $icon = null): self
+    public static function make(string $title, ?string $subtitle = null, ?LucideIcons $icon = null, ?string $background = null): self
     {
-        return new self($title, $subtitle, $icon);
+        return new self($title, $subtitle, $icon, $background);
     }
 
     /** Show (default) or hide the batch "Save all" button above the tabs. */
     public function saveAll(bool $enabled = true): self
     {
         $this->saveAll = $enabled;
+        return $this;
+    }
+
+    /**
+     * A backdrop for this page: a hex colour (`#0f172a`, `#fff`) or an image URL
+     * under the same rules an icon uses — absolute `http(s)`, a base64
+     * `data:image/…`, or a root-relative path. The frontend VALIDATES it before it
+     * reaches the style attribute and ignores anything else, so an unrecognised
+     * value degrades to the default surface rather than breaking the page.
+     */
+    public function background(?string $background): self
+    {
+        $this->background = $background;
         return $this;
     }
 
@@ -86,6 +101,7 @@ class TabbedForm implements Arrayable, JsonSerializable {
             'title'    => $this->title,
             'subtitle' => $this->subtitle,
             'icon'     => $this->icon?->value,
+            'background' => $this->background,
             // Always emitted (not stripped like the nullable keys): the frontend
             // defaults it to true, so only an explicit `false` matters — but
             // sending it either way keeps the payload self-describing.
