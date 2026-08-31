@@ -1254,7 +1254,9 @@ Four types:
   "rows": [
     { "id": "9f2c…", "order_number": "#ORD-1", "image_url": "https://…/p.jpg", "unit_price": 19.9, "total": 39.8, "status": "Delivered" }
   ],
-  "actions": [ /* ShowAction[] — table-level buttons, OMITTED when empty */ ]
+  "actions": [ /* ShowAction[] — table-level buttons, OMITTED when empty */ ],
+  "sortableColumns": ["order_number", "total"], // OMITTED ⇒ every column sortable; [] ⇒ sorting off
+  "sort_url": null                   // OMITTED/null (default) ⇒ sort `rows` client-side; a URL ⇒ re-fetch instead (see below)
 }
 ```
 
@@ -1278,6 +1280,22 @@ Each row is an object keyed by column `key`; render the cell by the column's
   inline, …). Columns without `emitName` are display-only.
 - Rows may carry extra keys (e.g. `id`) not listed in `columns` — they're not
   rendered as cells; use them for the `link` substitution / navigation.
+
+**Sorting a table section** — clicking a sortable column header toggles asc/desc:
+
+- `sortableColumns` gates which column `key`s show the sort control. OMITTED ⇒
+  every column is sortable; `[]` ⇒ none are (the header renders as plain text).
+  An `actions`-typed column is never sortable regardless of this list.
+- `sort_url` decides WHERE the sort happens:
+  - **OMITTED or `null` (default)** — the frontend sorts the already-embedded
+    `rows` itself; nothing is fetched.
+  - **set** — a click GETs `sort_url` with `?sort_column=<key>&sort_direction=asc|desc`
+    and expects back `{ "rows": [ /* same row shape */ ], "columns": [ /* optional */ ] }`.
+    `rows` replaces the section's rows; `columns` is optional and, if present,
+    replaces the columns too (omit it to just re-sort without touching column
+    metadata). This is the show-table equivalent of a `DynamicTable`'s
+    `sort_column`/`sort_direction` (§3.1) — same query param names, but scoped
+    to this one section instead of driving a full paged fetch.
 
 **`custom`** — a section the **server declares** but the **host renders** (the
 show-page counterpart of the form's `type: "custom"` field, §2.13):
@@ -1432,7 +1450,8 @@ type ShowSection =
   | { type: 'list';  title?: string; icon?: string; emptyText?: string;
       items: Array<{ title?: string; subtitle?: string; icon?: string; fields?: ShowField[]; actions?: ShowAction[] }> }
   | { type: 'table'; title?: string; icon?: string; emptyText?: string;
-      columns: ShowColumn[]; rows: Array<Record<string, unknown>>; actions?: ShowAction[] }
+      columns: ShowColumn[]; rows: Array<Record<string, unknown>>; actions?: ShowAction[];
+      sortableColumns?: string[]; sort_url?: string | null }
   | { type: 'custom'; title?: string; icon?: string; component: string; componentProps?: Record<string, any> };
 
 interface ShowTab { key: string; label: string; icon?: string; count?: number; sections: ShowSection[]; }
@@ -1458,7 +1477,9 @@ interface DynamicShow { title: string; subtitle?: string; icon?: string; backgro
      from `badge_colors`, `money` with the column `currency`, `image` as a
      thumbnail); when a column has `emitName`, make its cell tap emit that event
      with the row's raw value; show `emptyText` when no rows; render table
-     `actions`.
+     `actions`. Columns in `sortableColumns` (or all of them, if omitted) get a
+     clickable sort header: sort `rows` client-side, or — if `sort_url` is set —
+     re-fetch it with `sort_column`/`sort_direction`.
 4. Wire every `ShowAction`: `emitName` ⇒ emit + handle (confirm/call/refresh);
    else navigate/call `link` (with `method`). Re-fetch the show endpoint after any
    action that changed the record, and forward the open tab's hash when navigating.

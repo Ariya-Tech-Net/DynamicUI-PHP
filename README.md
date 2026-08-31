@@ -1054,6 +1054,14 @@ TableSection::make(trans('patient::show.appointments'), LucideIcons::Calendar, t
 `::badge($key, $label, [value => BadgeColor])` · `::link($key, $label, $href = '')`
 (use `:id` in `$href`; it's filled from each row's `id`).
 
+**Sortable columns.** `->sortableColumns(['scheduled_at', 'status'])` restricts the
+sort control to those keys — omit the call entirely to make every column
+sortable (the default), or pass `[]` to turn sorting off. By default a header
+click sorts `rows` in the browser; call `->sortUrl($url)` to have it GET that
+URL instead (`sort_column`/`sort_direction` query params, expects back
+`{ rows, columns? }`) when the frontend should re-fetch rather than sort what's
+already embedded.
+
 ## 3.4 `ShowField` — one labelled value
 
 ```php

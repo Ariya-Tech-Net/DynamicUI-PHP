@@ -11,6 +11,26 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.5.0] — 2026-09-01
+
+Pairs with `@ariyatech/dynamic-ui` **1.5.0** — `sortableColumns`/`sort_url` are
+shared payload keys (`NUXT_INTEGRATION.md` §6.2).
+
+> Jumps straight from v1.2.0 to v1.5.0: the v1.2.1–v1.4.0 tags already exist on
+> origin but were mis-tagged (all three point at the same commit as v1.2.0, with
+> none of that content) — they're left alone rather than force-moved. This
+> release is numbered to match the paired `@ariyatech/dynamic-ui` release instead.
+
+### Added
+
+- **`TableSection` columns can be marked sortable.** `->sortableColumns([...])`
+  restricts which column keys the frontend shows a sort control for — omit the
+  call to make every column sortable (the default), or pass `[]` to disable
+  sorting entirely. `->sortUrl($url)` switches a header click from sorting the
+  embedded `rows` in the browser (the default) to GETting `$url` with
+  `sort_column`/`sort_direction` query params instead, for tables too large to
+  sort client-side.
+
 ## [v1.2.0] — 2026-08-21
 
 Pairs with `@ariyatech/dynamic-ui` **1.2.0** — `background` is a shared payload key

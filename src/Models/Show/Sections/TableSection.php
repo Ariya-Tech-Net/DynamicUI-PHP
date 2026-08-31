@@ -40,6 +40,19 @@ class TableSection implements ShowSection, JsonSerializable {
     public array $rows = [];
     /** @var ShowAction[] */
     public array $actions = [];
+    /**
+     * Column `key`s the frontend may sort by. Null (default) ⇒ every column is
+     * sortable; `[]` ⇒ sorting is disabled entirely. Set via {@see sortableColumns()}.
+     *
+     * @var string[]|null
+     */
+    public ?array $sortableColumns = null;
+    /**
+     * Where the frontend re-fetches sorted rows from (GET, `sort_column`/
+     * `sort_direction` query params). Null (default) ⇒ sort the embedded `rows`
+     * client-side instead. Set via {@see sortUrl()}.
+     */
+    public ?string $sortUrl = null;
 
     public function __construct(
         public ?string                 $title = null,
@@ -95,16 +108,42 @@ class TableSection implements ShowSection, JsonSerializable {
         return $this;
     }
 
+    /**
+     * Restrict which column keys the frontend may sort by. Omit this call
+     * entirely to allow sorting on every column (the default); pass an empty
+     * array to disable sorting altogether.
+     *
+     * @param string[] $keys column `key`s
+     */
+    public function sortableColumns(array $keys): self
+    {
+        $this->sortableColumns = $keys;
+        return $this;
+    }
+
+    /**
+     * Sort remotely: a header click GETs this URL with `sort_column`/
+     * `sort_direction` query params and expects `{ rows, columns? }` back, instead
+     * of the frontend sorting the embedded `rows` itself (the default).
+     */
+    public function sortUrl(string $url): self
+    {
+        $this->sortUrl = $url;
+        return $this;
+    }
+
     public function toArray(): array
     {
         return array_filter([
-            'type'      => 'table',
-            'title'     => $this->title,
-            'icon'      => LucideIcons::nameOf($this->icon),
-            'emptyText' => $this->emptyText,
-            'columns'   => array_map(fn (ShowColumn $c) => $c->toArray(), $this->columns),
-            'rows'      => $this->rows,
-            'actions'   => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
+            'type'            => 'table',
+            'title'           => $this->title,
+            'icon'            => LucideIcons::nameOf($this->icon),
+            'emptyText'       => $this->emptyText,
+            'columns'         => array_map(fn (ShowColumn $c) => $c->toArray(), $this->columns),
+            'rows'            => $this->rows,
+            'actions'         => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
+            'sortableColumns' => $this->sortableColumns,
+            'sort_url'        => $this->sortUrl,
         ], fn ($v) => $v !== null);
     }
 }
