@@ -11,6 +11,21 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.6.0] — 2026-09-03
+
+Pairs with `@ariyatech/dynamic-ui` **1.6.0** — a `color` field's `allowClear` key is
+a shared payload addition (`NUXT_INTEGRATION.md` §2.17).
+
+### Added
+
+- **`DynamicInput::color()` is now clearable by default.** It returns the new
+  `ColorInput`, which carries an `allowClear` flag (default **true**) serialized into
+  the field payload. The frontend uses it to show a "Clear" control that submits
+  `null` instead of forcing a hex fallback — `ColorInput::allowClear(false)` requires
+  a value once set. `ColorInput::validationRules()` accepts `null` whenever
+  `allowClear` is true, regardless of `required`, so the clear button never submits a
+  value the field itself would reject.
+
 ## [v1.5.0] — 2026-09-01
 
 Pairs with `@ariyatech/dynamic-ui` **1.5.0** — `sortableColumns`/`sort_url` are

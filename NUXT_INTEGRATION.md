@@ -781,6 +781,21 @@ TabbedForm::make($patient->name)->background($clinic->brand_color)
 DynamicShow::make($tenant->name)->background($tenant->cover_url)
 ```
 
+### 2.17 Color (`type: "color"`)
+
+```jsonc
+{ "name": "brand_color", "type": "color", "label": "Brand colour",
+  "allowClear": true, "value": "#1890FF" }
+```
+
+Submits a **hex string** (`#rgb` or `#rrggbb`), or `null` when cleared. `allowClear`
+(default **true**) shows a "Clear" control — inline and in the picker popover — that
+sets the value to `null` instead of forcing a hex fallback; pass
+`ColorInput::make(...)->allowClear(false)` to require a value once set.
+`ColorInput::validationRules()` accepts `null` whenever `allowClear` is true, regardless
+of `required` — otherwise the clear button would submit a value the field itself
+rejects.
+
 ---
 
 ## 3. Tables — the `DynamicTable` shape

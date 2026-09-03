@@ -134,9 +134,10 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return static::make($name, $label)->type(DynamicInputTypes::Boolean);
     }
 
-    public static function color(string $name, string $label): static
+    /** A hex colour picker, clearable by default. @see ColorInput */
+    public static function color(string $name, string $label): ColorInput
     {
-        return static::make($name, $label)->type(DynamicInputTypes::Color);
+        return ColorInput::make($name, $label);
     }
 
     /**
