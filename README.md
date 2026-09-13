@@ -39,6 +39,7 @@ app/DynamicUI/
 │   │                              #   |orderable_list|rating|tags|list|range|signature|phone|emoji|custom|hidden
 │   │                              #   + toggle (a CELL renderer only)
 │   ├── CardSlot.php               # title|subtitle|image|badge|body|footer|hidden — where a column lands on a card
+│   ├── DynamicPageType.php        # form|tabbed_form|show|table|cards|tree|html — what a resolved URL renders as
 │   ├── ShowFieldType.php          # text|number|money|boolean|date|datetime|badge|link|image|email|phone|color|tags|rating|html|map (show fields)
 │   ├── BadgeColor.php             # background/text colour pairs for badges (tables & show)
 │   ├── FormMethods.php            # Get|Post|Put|Delete
@@ -73,13 +74,21 @@ app/DynamicUI/
 │   │   └── AllowedValuesSelectInput.php # option source for selects (shared by forms & tables)
 │   ├── Tree/
 │   │   └── DynamicTree.php            # hierarchical view (flat rows + parent_id; the frontend nests them)
-│   └── Show/
-│       ├── DynamicShow.php            # the whole detail page (header + actions + tabs/sections)
-│       ├── ShowTab.php                # one tab
-│       ├── ShowField.php              # one labelled value (with type factories)
-│       ├── ShowColumn.php             # one column of a TableSection
-│       ├── ShowAction.php             # a button (page / list-card / table)
-│       └── Sections/                  # KeyValueSection · ListSection (+ ListItem) · TableSection
+│   ├── Show/
+│   │   ├── DynamicShow.php            # the whole detail page (header + actions + tabs/sections)
+│   │   ├── ShowTab.php                # one tab
+│   │   ├── ShowField.php              # one labelled value (with type factories)
+│   │   ├── ShowColumn.php             # one column of a TableSection
+│   │   ├── ShowAction.php             # a button (page / list-card / table)
+│   │   └── Sections/                  # KeyValueSection · ListSection (+ ListItem) · TableSection
+│   └── Page/
+│       └── DynamicPage.php            # a whole PAGE resolved from a URL — wraps any of the above (Part 4)
+├── Contracts/
+│   └── PageResolver.php           # URL ⇒ DynamicPage|null; bindIf, so a host resolver wins
+├── Http/Controllers/
+│   └── DynamicPageController.php  # GET /api/dynamic-page?path=… ⇒ {"page": …} or a real 404
+└── Support/
+    └── ConfigPageResolver.php     # the default resolver: path patterns ⇒ handlers, from config
 ```
 
 ---
@@ -1136,6 +1145,207 @@ public function getDynamicShow($id): DynamicShow
 > /`route('nuxt.{resource}.show')` — the same named web routes the table row
 > actions use (each module's `routes/web.php`). See
 > [`NUXT_INTEGRATION.md`](NUXT_INTEGRATION.md) for the rendered JSON contract.
+
+---
+
+# Part 4 — Dynamic Pages (resolving a whole URL)
+
+Parts 1–3 each describe one *part* of a screen. This part answers the question
+before that: **what is this URL?**
+
+Normally the frontend owns that answer — a `pages/products/index.vue` because someone
+knew it needed `table_data`, a `pages/products/[id].vue` because someone knew it
+needed a `show`. But the schema already describes the whole screen. Those files only
+add *which endpoint to call*, and you already know that here.
+
+So a dynamic page inverts it. The frontend registers **one catch-all route**: any URL
+no page file claims is sent to you, and whatever you answer with is what renders.
+Adding a screen becomes a backend-only change — no new `.vue` file, no frontend
+redeploy.
+
+```
+GET /api/dynamic-page?path=/products/42&domain=admin.acme.com
+→ { "page": { "type": "show", "layout": "admin", "schema": { …your show payload… } } }
+→ 404 { "page": null }     when there is no such page
+```
+
+The request carries the **user's domain** as well as the path, because you cannot
+infer it: the `Host` header you receive is the API's own, and under SSR the caller is
+the Nuxt server rather than the browser. So one app serving `admin.acme.com` and
+`shop.acme.com` reads `$request->query('domain')` to tell them apart.
+
+## 4.1 `DynamicPage` — describing the page
+
+```php
+use AriyaTech\DynamicUI\Models\Page\DynamicPage;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+
+class ProductPages
+{
+    // GET /products
+    public function index(Request $request): DynamicPage
+    {
+        return DynamicPage::table(
+                Product::table(),               // the SAME schema indexTableData sends
+                route('api.products.index'),    // where the ROWS come from
+                'products',                     // the key they sit under
+            )
+            ->title(__('Products'))
+            ->description(__('Everything in the catalogue'))
+            ->icon(LucideIcons::Package)
+            // Which shell the frontend wraps it in — see §4.2.
+            ->layout($request->query('domain') === config('app.admin_domain') ? 'admin' : 'customer');
+    }
+
+    // GET /products/{id} — a detail page carries its own title, so none is set here.
+    public function show(string $id, Request $request): ?DynamicPage
+    {
+        $product = Product::find($id);
+
+        // null ⇒ the frontend 404s. Never return an empty page for a missing record.
+        return $product ? DynamicPage::show($product->show()) : null;
+    }
+
+    // GET /products/{id}/edit
+    public function edit(string $id, Request $request): ?DynamicPage
+    {
+        $product = Product::find($id);
+
+        return $product ? DynamicPage::form($product->form()) : null;
+    }
+}
+```
+
+Seven named constructors, one per page type:
+
+| Constructor                  | Renders as                        | Also needs |
+|------------------------------|-----------------------------------|------------|
+| `::form($form)`              | a `DynamicForm` (Part 1)          |            |
+| `::tabbedForm($form)`        | a `TabbedForm` (§1.4)             |            |
+| `::show($show)`              | a `DynamicShow` (Part 3)          |            |
+| `::table($table, $url, $key)`| rows (Part 2)                     | `$url`     |
+| `::cards($table, $url, $key)`| the same schema, as cards (§2.4)  | `$url`     |
+| `::tree($tree, $url, $key)`  | a hierarchy (§2.5)                | `$url`     |
+| `::html($markup)`            | server-authored markup            |            |
+
+Fluent chrome on all of them: `title()`, `description()`, `icon()`, `background()`,
+`layout()`, `meta()`.
+
+**A rows page can name its two endpoints instead of carrying a schema.** A resource
+already has both — `index-data` for the columns, `index` for the rows — so a resolver
+may hand those over rather than building a table it might not need:
+
+```php
+DynamicPage::tableFrom(
+    route('admin.products.tableData'),   // index-data → the COLUMNS
+    route('admin.products.index'),       // index      → the ROWS
+    'products',
+);
+```
+
+`::cardsFrom()` and `::treeFrom()` are the same for the other two. Inline
+`::table()` still wins where the schema depends on the request — a per-tenant column
+set, a role-filtered action list — since that also saves a round trip.
+
+> **The wrapped schema is unchanged.** `::table()` emits exactly the `table_data`
+> that `indexTableData` emits; `::show()` exactly the `show` your show endpoint
+> emits. One payload shape per type, used by both entry points — which is what makes
+> a resolved route render through the same frontend component as a hand-routed one,
+> with no chance of the two drifting apart.
+
+**Why `$url` is a separate argument.** A `DynamicTable` has never named its own rows
+endpoint, because a hand-written page supplied it by knowing its own resource. A
+resolved page has no such knowledge, so the descriptor carries it. `$key` names the
+response key the rows sit under (`'products'` for `{"products": {"data": […]}}`) —
+optional, since the frontend can find the paginated collection itself.
+
+**A tree's `$url` must be unpaginated** (§2.5) — the frontend nests the whole flat
+list client-side, so a paginated endpoint silently truncates the hierarchy.
+
+**`title` is ignored for `form`, `tabbedForm` and `show`**, which already render a
+heading out of their own schema. Setting one there would draw a second, blank header
+above it.
+
+**`layout()` is yours to set, and has to be.** The frontend registers ONE route for
+every dynamic page, so a layout fixed there would wrap an admin table and a
+customer-facing detail page in the same shell. You are the only side that knows which
+a URL is — the same knowledge that picks the page type. Send the name of a layout the
+frontend has (`'admin'`, `'customer'`); omit it and the route's fallback applies.
+
+## 4.2 Wiring the routes
+
+```php
+// config/dynamic-ui.php
+'pages' => [
+    'enabled'    => true,
+    'route'      => '/api/dynamic-page',    // must match the frontend's resolve URL
+    'middleware' => ['api', 'auth:sanctum'],
+
+    'resolvers' => [
+        'products'           => [ProductPages::class, 'index'],
+        'products/create'    => [ProductPages::class, 'create'],
+        'products/{id}'      => [ProductPages::class, 'show'],
+        'products/{id}/edit' => [ProductPages::class, 'edit'],
+        'terms'              => fn () => DynamicPage::html(view('legal.terms')->render()),
+    ],
+],
+```
+
+Two rules that bite:
+
+1. **Declaration order, first hit wins.** Concrete paths go above placeholder ones,
+   or `products/{id}` captures the literal `"create"` out of `products/create`.
+2. **`{placeholder}` matches one segment**, never a slash — so `products/{id}` does
+   not swallow `products/9/edit`.
+
+A handler receives the matched placeholders, then the request — `show($id, $request)`
+— and returns a `DynamicPage`, or `null` to fall through to the next pattern.
+
+The route is registered automatically when `enabled` is true, but the shipped
+registry is **empty**, so a fresh install answers 404 to everything and changes no
+existing behaviour.
+
+> **Put it behind your auth middleware.** A resolver can describe any page in the
+> app, so the endpoint should be no more public than the pages it describes.
+
+## 4.3 Resolvers that aren't a config map
+
+An app whose routes live in the database — a CMS, a per-tenant menu — implements the
+contract directly:
+
+```php
+use AriyaTech\DynamicUI\Contracts\PageResolver;
+
+class DatabasePageResolver implements PageResolver
+{
+    public function resolve(string $path, Request $request): ?DynamicPage
+    {
+        $record = CmsPage::where('slug', trim($path, '/'))->first();
+
+        return $record ? DynamicPage::html($record->body)->title($record->title) : null;
+    }
+}
+```
+
+```php
+// The package binds its default with bindIf, so a host binding registered first wins.
+$this->app->bind(PageResolver::class, DatabasePageResolver::class);
+```
+
+`$path` arrives normalized and with any **locale prefix already stripped** —
+`/products/42`, never `/ar/products/42` — so a resolver never has to know the
+frontend's i18n strategy. The active locale is available as `$request->query('locale')`.
+
+## 4.4 Two things to know about `html` pages
+
+- **The frontend sanitizes them against an allowlist** before rendering: `<script>`,
+  `<style>`, `<iframe>`, `<form>` and `<svg>` are dropped with their contents, as are
+  every `on*` handler, `style` and `id` attributes, and any URL that isn't
+  `http(s):`, `mailto:`, `tel:`, a root-relative path or an anchor. Don't ship markup
+  that depends on inline styles or scripts — it will silently not appear.
+- **Returning `null` is how you say "not found."** Do not return
+  `DynamicPage::html('')` for a missing record; the frontend would render an empty
+  page instead of your 404.
 
 ---
 

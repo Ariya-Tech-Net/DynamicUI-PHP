@@ -26,6 +26,7 @@ Routes). For the exhaustive API and the frontend JSON contract see:
 7. [The complete triad, end to end](#7-the-complete-triad-end-to-end)
 8. [Reference tables](#8-reference-tables)
 9. [Using DynamicUI as a package in another project](#9-using-dynamicui-as-a-package-in-another-project)
+10. [State 4 — One route for every screen](#10-state-4--one-route-for-every-screen-dynamicpage)
 
 ---
 
@@ -993,3 +994,110 @@ That contract is the package's public interface — keep it and the builders in 
 4. `FormRequest` → validation.
 5. `Controller` → the 9 endpoints from §2.
 6. Routes → mount the endpoints; expose `admin.*` (API) names.
+
+---
+
+## 10. State 4 — One route for every screen (`DynamicPage`)
+
+Sections 3–6 each build one of the three states. This one sits above all of them: it
+lets the **backend decide which state a URL is**.
+
+The frontend registers a single catch-all route. Any URL no page file claims is sent
+here; whatever you answer with is what renders.
+
+```
+GET /api/dynamic-page?path=/members/42   →  { "page": { "type": "show", "schema": {…} } }
+GET /api/dynamic-page?path=/nope         →  404 { "page": null }
+```
+
+The payoff: **adding a screen stops touching the frontend.** No new `.vue` file, no
+redeploy — you add a resolver pattern and the URL starts working.
+
+### The page class
+
+```php
+use AriyaTech\DynamicUI\Models\Page\DynamicPage;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+
+class MemberPages
+{
+    public function __construct(private MemberRepository $members) {}
+
+    // /members  → the index table (State 1)
+    public function index(Request $request): DynamicPage
+    {
+        return DynamicPage::table(
+                Member::table(),                 // exactly what indexTableData returns
+                route('admin.members.index'),    // exactly what index returns
+                'members',
+            )
+            ->title(__('member::member.members'))
+            ->icon(LucideIcons::Users);
+    }
+
+    // /members/create → the empty form (State 2)
+    public function create(Request $request): DynamicPage
+    {
+        return DynamicPage::form($this->members->getDynamicForm());
+    }
+
+    // /members/{id}/edit → the pre-filled form (State 2)
+    public function edit(string $id, Request $request): ?DynamicPage
+    {
+        $member = Member::find($id);
+
+        return $member ? DynamicPage::form($this->members->getDynamicForm($member)) : null;
+    }
+
+    // /members/{id} → the detail page (State 3)
+    public function show(string $id, Request $request): ?DynamicPage
+    {
+        return Member::find($id)
+            ? DynamicPage::show($this->members->getDynamicShow($id))
+            : null;
+    }
+}
+```
+
+Every call reuses the builder you already wrote. `DynamicPage` adds no new schema —
+it only says *which* of your existing three a URL resolves to, and carries it.
+
+### Registering the patterns
+
+```php
+// config/dynamic-ui.php
+'pages' => [
+    'enabled'    => true,
+    'route'      => '/api/dynamic-page',
+    'middleware' => ['api', 'auth:sanctum'],
+
+    'resolvers' => [
+        'members'           => [MemberPages::class, 'index'],
+        'members/create'    => [MemberPages::class, 'create'],   // BEFORE members/{id}
+        'members/{id}'      => [MemberPages::class, 'show'],
+        'members/{id}/edit' => [MemberPages::class, 'edit'],
+    ],
+],
+```
+
+| Rule | Why |
+|------|-----|
+| Declaration order, first hit wins | `members/create` must sit above `members/{id}`, or `"create"` is captured as an id |
+| `{placeholder}` = one segment | so `members/{id}` doesn't swallow `members/9/edit` |
+| Return `null` for a missing record | the frontend 404s; an empty page would render as a blank screen |
+
+### How it maps to the endpoints you already have
+
+| URL the user visits | Resolver returns            | Frontend renders    | Data still comes from |
+|---------------------|-----------------------------|---------------------|-----------------------|
+| `/members`          | `::table(…, $indexUrl)`     | the table           | `GET members`         |
+| `/members/create`   | `::form($form)`             | the form            | (inline in the page)  |
+| `/members/42`       | `::show($show)`             | the detail page     | (inline in the page)  |
+| `/members/42/edit`  | `::form($form)`             | the pre-filled form | (inline in the page)  |
+
+A form or a show page ships its schema **inline**, so those cost one request instead
+of two. A table ships its schema inline and fetches rows from `dataUrl`, because rows
+change with every filter, sort and page.
+
+Full contract: [`NUXT_INTEGRATION.md` §10](NUXT_INTEGRATION.md). Narrative version:
+README **Part 4**.

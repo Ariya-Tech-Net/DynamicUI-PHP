@@ -4,8 +4,12 @@ namespace AriyaTech\DynamicUI;
 
 use AriyaTech\DynamicUI\Console\Commands\BackupDatabaseToTelegram;
 use AriyaTech\DynamicUI\Contracts\LanguageResolver;
+use AriyaTech\DynamicUI\Contracts\PageResolver;
+use AriyaTech\DynamicUI\Http\Controllers\DynamicPageController;
 use AriyaTech\DynamicUI\Support\ConfigLanguageResolver;
+use AriyaTech\DynamicUI\Support\ConfigPageResolver;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -31,6 +35,10 @@ class DynamicUIServiceProvider extends ServiceProvider
 
         // bindIf → the host may bind its own LanguageResolver before us and keep it.
         $this->app->bindIf(LanguageResolver::class, ConfigLanguageResolver::class);
+
+        // Same deal for dynamic-page resolution (§10): an app whose routes live in
+        // the database binds its own resolver and keeps it.
+        $this->app->bindIf(PageResolver::class, ConfigPageResolver::class);
     }
 
     public function boot(): void
@@ -41,6 +49,8 @@ class DynamicUIServiceProvider extends ServiceProvider
                 : base_path('config/dynamic-ui.php'),
         ], 'dynamic-ui-config');
 
+        $this->registerDynamicPageRoute();
+
         if ($this->app->runningInConsole())
         {
             $this->commands([
@@ -49,6 +59,40 @@ class DynamicUIServiceProvider extends ServiceProvider
 
             $this->scheduleBackup();
         }
+    }
+
+    /**
+     * Register the dynamic-page resolve endpoint (§10) — the one URL the frontend's
+     * catch-all route calls to ask "what page is this?".
+     *
+     * Registered by default, but INERT by default too: the shipped resolver registry
+     * is empty, so every request 404s until a host adds patterns. That is deliberate —
+     * installing the package gains one harmless route rather than changing how any
+     * existing URL behaves. Set `dynamic-ui.pages.enabled = false` to skip it
+     * entirely, or point a route of your own at DynamicPageController when you want a
+     * different URL or middleware stack.
+     */
+    private function registerDynamicPageRoute(): void
+    {
+        if (! config('dynamic-ui.pages.enabled', true))
+        {
+            return;
+        }
+
+        // Guarded because this provider also boots in contexts with no HTTP kernel
+        // bound (a bare container in tests, some console tooling), where the facade
+        // would throw rather than simply have nothing to register against.
+        if (! class_exists(Route::class))
+        {
+            return;
+        }
+
+        Route::middleware((array) config('dynamic-ui.pages.middleware', ['api']))
+            ->get(
+                (string) config('dynamic-ui.pages.route', '/api/dynamic-page'),
+                DynamicPageController::class,
+            )
+            ->name('dynamic-ui.page');
     }
 
     /**

@@ -11,6 +11,71 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.7.0-beta.1] — 2026-09-13
+
+**Beta.** Pairs with `@ariyatech/dynamic-ui` **1.7.0-beta.1** — dynamic pages are a
+new shared payload shape (`NUXT_INTEGRATION.md` §10), so both halves must move
+together. Additive only: the resolve route is registered but inert (the shipped
+resolver registry is empty), so installing this changes no existing behaviour.
+
+### Added
+
+- **Dynamic pages (`DynamicPage`) — describe a whole PAGE, not just a form or a
+  table.** The frontend ships one catch-all route that asks the backend what an
+  unmatched URL is; whatever this answers with is what renders. Adding a screen
+  becomes a backend-only change — no new page file, no SPA redeploy.
+  - `DynamicPage::table()`, `::cards()`, `::form()`, `::tabbedForm()`, `::show()`,
+    `::tree()`, `::html()`, plus fluent `title()`, `description()`, `icon()`,
+    `background()` and `meta()`.
+  - The wrapped schema is **unchanged** — `::table()` emits exactly the `table_data`
+    that `indexTableData` emits, `::show()` exactly the `show` a show endpoint emits.
+    One payload shape per type, used by both entry points, so a resolved route and a
+    hand-routed one render identically.
+  - `table`/`cards`/`tree` also carry `dataUrl` (+ optional `dataKey`): a table
+    schema has never named its own rows endpoint, because a hand-written page
+    supplied it by knowing its resource, and a resolved page cannot.
+  - `::tableFrom()`, `::cardsFrom()`, `::treeFrom()` describe a rows page by its
+    **two existing endpoints** — `index-data` for the columns, `index` for the rows —
+    emitting `schemaUrl` instead of an inline schema, so a resolver can hand over the
+    routes it already has without building a table it may not need. Inline `::table()`
+    still wins where the schema depends on the request (a per-tenant column set, a
+    role-filtered action list) and saves the extra round trip.
+  - `->layout('admin'|'customer'|…)` names the frontend layout the page renders
+    inside. It has to come from here: the frontend registers ONE route for every
+    dynamic page, so a layout fixed there would wrap an admin table and a
+    customer-facing detail page in the same shell. Omit it for the route's fallback.
+- **The resolve request carries the user's `domain`.** `$request->query('domain')` is
+  the host the *browser* is on. The `Host` header this side receives belongs to the
+  call the frontend made — the API's own domain — and under SSR that call comes from
+  the Nuxt server, so a multi-domain app could not otherwise tell `admin.acme.com`
+  from `shop.acme.com`. Combine it with `path` to resolve one path per domain.
+- **`PageResolver` contract + `ConfigPageResolver`.** Maps path patterns to handlers
+  from `config('dynamic-ui.pages.resolvers')`. Patterns match in declaration order,
+  first hit wins; `{placeholder}` matches one path segment. A handler returning
+  `null` declines, so a missing record 404s instead of rendering an empty page.
+  Bound with `bindIf`, so an app whose routes live in the database binds its own
+  resolver and keeps it.
+- **`DynamicPageController` + an auto-registered `GET /api/dynamic-page` route.**
+  Answers `{"page": …}` or a real **404** — the frontend tells "no such page" from
+  "the request failed" by status, and collapsing the two would make a backend outage
+  look like every URL in the app having been deleted. Request paths are normalized
+  (query string, full URLs, `..` and repeated slashes) before any pattern sees them.
+- **`DynamicPageType` enum** — the seven page types, with `needsRows()`.
+- **`dynamic-ui.pages` config block**: `enabled`, `route`, `middleware`, `resolvers`.
+
+### Notes
+
+- The route is registered by default but **inert by default**: the shipped resolver
+  registry is empty, so it answers 404 to everything until a host adds patterns.
+  Installing the package gains one harmless route and changes no existing behaviour.
+- Put the endpoint behind your auth middleware — a resolver can describe any page in
+  the app, so it should be no more public than the pages it describes.
+- `html` pages are **sanitized by the frontend** against an allowlist before
+  rendering: scripts, event handlers, `style` attributes and `javascript:` URLs do
+  not survive. Don't ship markup that depends on them.
+
+---
+
 ## [v1.6.0] — 2026-09-03
 
 Pairs with `@ariyatech/dynamic-ui` **1.6.0** — a `color` field's `allowClear` key is

@@ -29,6 +29,54 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Dynamic pages
+    |--------------------------------------------------------------------------
+    |
+    | The frontend ships one catch-all route: any URL no page file claims is sent
+    | here, and whatever this answers with is what renders — a table, a form, a show
+    | page, a tree or a block of HTML (NUXT_INTEGRATION.md §10). Adding a screen
+    | becomes a backend-only change.
+    |
+    | The route is registered by default but resolves NOTHING until you add patterns
+    | below, so installing this package does not change how any existing URL behaves.
+    |
+    | Patterns are matched in declaration order, first hit wins, and `{placeholder}`
+    | matches a single path segment. Put concrete paths above placeholder ones, or
+    | `products/{id}` will capture the literal "create" from `products/create`.
+    |
+    |   'resolvers' => [
+    |       'products'           => [ProductPages::class, 'index'],
+    |       'products/create'    => [ProductPages::class, 'create'],
+    |       'products/{id}'      => [ProductPages::class, 'show'],
+    |       'products/{id}/edit' => [ProductPages::class, 'edit'],
+    |   ],
+    |
+    | A handler receives the placeholders, then the request — `show($id, $request)` —
+    | and returns a DynamicPage, or null to fall through to the next pattern.
+    |
+    */
+
+    'pages' => [
+
+        // Register the resolve endpoint. False → the route is never added; a host can
+        // still point its own route at DynamicPageController.
+        'enabled' => env('DYNAMIC_UI_PAGES_ENABLED', true),
+
+        // Where the frontend asks. Must match the Nuxt side's
+        // NUXT_PUBLIC_DYNAMIC_UI_PAGE_RESOLVE_URL.
+        'route' => env('DYNAMIC_UI_PAGES_ROUTE', '/api/dynamic-page'),
+
+        // Middleware for that route. Add your auth guard here — a resolver can expose
+        // any page in the app, so it should be no more public than the pages it
+        // describes.
+        'middleware' => ['api'],
+
+        // Path pattern => handler. Empty ships a route that answers 404 to everything.
+        'resolvers' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Database backup → Telegram
     |--------------------------------------------------------------------------
     |

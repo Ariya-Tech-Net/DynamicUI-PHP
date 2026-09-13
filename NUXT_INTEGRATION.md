@@ -1825,3 +1825,295 @@ references (from a host layout) work:
   :user="currentUser"
   collapse-cookie="sidebar-collapsed" />
 ```
+
+---
+
+## 10. Dynamic pages (`DynamicPage`)
+
+Everything above describes one *part* of a screen. This section answers the
+question before that: **"what is this URL?"**
+
+Normally the frontend owns that answer — a `pages/products/index.vue` that knows to
+fetch `table_data`, a `pages/products/[id].vue` that knows to fetch a `show`. But
+the schema already describes the whole screen; the only thing those files add is
+*which* endpoint to call, and that is something the backend already knows.
+
+So a dynamic page inverts it. The frontend ships **one catch-all route**. Any URL no
+page file claims is sent to the backend, and whatever comes back is what renders.
+Adding a screen becomes a backend-only change — no new page file, no SPA redeploy.
+
+### 10.1 The request
+
+```
+GET {resolveUrl}?path=/products/42&domain=admin.acme.com&locale=ar&…
+```
+
+| Param    | Meaning                                                                 |
+|----------|-------------------------------------------------------------------------|
+| `path`   | The SPA path, **locale prefix already stripped** — `/products/42`, never `/ar/products/42`. Always starts with `/`. |
+| `domain` | The host the **user** is on (`admin.acme.com`, `shop.acme.com:3000`).    |
+| `locale` | Active frontend locale, when the app has i18n configured.                |
+| …        | The page's own query string is forwarded, so a resolver can read `?tab=`, `?status=`, … |
+
+> **Why `domain` is sent explicitly.** The backend cannot infer it. The `Host` header
+> it receives belongs to the call the *frontend* made — the API's own domain — and
+> under SSR that call comes from the Nuxt server, not the browser. So one app serving
+> `admin.acme.com` and `shop.acme.com` has no other way to tell which one a path was
+> requested from. Read it with `$request->query('domain')`; combine it with `path` to
+> resolve the same path to different pages per domain.
+
+`resolveUrl` defaults to `/api/dynamic-page` on both sides and is configurable —
+`dynamic-ui.pages.route` in Laravel, `NUXT_PUBLIC_DYNAMIC_UI_PAGE_RESOLVE_URL` in
+Nuxt. **They must match.**
+
+> The resolver can describe any page in the app, so put it behind the same auth
+> middleware as the pages it describes (`dynamic-ui.pages.middleware`).
+
+### 10.2 The response
+
+```jsonc
+{
+  "page": {
+    "type": "table",          // form | tabbed_form | show | table | cards | tree | html
+    "title": "Products",      // optional — see below
+    "description": "Everything in the catalogue",   // optional sub-heading
+    "icon": "Package",        // optional; a Lucide name OR an image URL (§6.0 rules)
+    "background": "#0f172a",  // optional backdrop (§2.16 rules)
+    "layout": "admin",        // optional; which frontend layout wraps the page
+
+    "schema": { /* the §2 / §3 / §6 / §7 / §8 payload for this type */ },
+
+    "dataUrl": "https://api…/admin/products",       // table | cards | tree only
+    "dataKey": "products",                           // optional; response key holding the rows
+    "schemaUrl": "https://api…/admin/products/table-data",  // instead of inline `schema`
+
+    "html": "<h1>…</h1>",     // html only
+    "meta": { }               // optional; extra server data, ignored by the renderers
+  }
+}
+```
+
+**`schema` is not a new dialect.** It is byte-for-byte the payload that type already
+has:
+
+| `type`        | `schema` is…                                    | Also needs  |
+|---------------|-------------------------------------------------|-------------|
+| `form`        | the `DynamicForm` from `data` (§2)              |             |
+| `tabbed_form` | the `TabbedForm` from `data` (§7)               |             |
+| `show`        | the `DynamicShow` from `show` (§6)              |             |
+| `table`       | the `DynamicTable` from `table_data` (§3)       | `dataUrl`   |
+| `cards`       | the same `DynamicTable`, opened as cards (§3.4) | `dataUrl`   |
+| `tree`        | the `DynamicTree` from `tree_data` (§8)         | `dataUrl`   |
+| `html`        | — (send `html` instead)                          |             |
+
+That is what keeps **one** renderer for both entry points: a resource behaves
+identically whether the host routed to it explicitly or the server resolved it.
+
+**`title` is optional, and ignored where the schema carries its own.** A `show`, a
+`form` and a `tabbed_form` already render a heading out of their schema — sending a
+page title too would draw a second, blank header above it. Send it for `table`,
+`cards`, `tree` and `html`, which have no heading of their own.
+
+**`layout` is the server's call, and has to be.** The frontend registers ONE route
+for every dynamic page, so a layout fixed there would wrap an admin table and a
+customer-facing detail page in the same shell. This side is the only one that knows
+which a given URL is — the same knowledge that picks the page type at all. Send
+whatever the frontend calls its layout (`"admin"`, `"customer"`); omit it and the
+route's own fallback layout applies.
+
+**A rows page names its two endpoints — the same two it already has.** A resource
+has `index-data` (`indexTableData`) for the columns and `index` for the rows, and
+both belong to the backend, so the descriptor carries both:
+
+| Key         | Is                                        | Required                       |
+|-------------|-------------------------------------------|--------------------------------|
+| `dataUrl`   | the `index` endpoint — where the ROWS come from, answering the §4 filter request | always |
+| `dataKey`   | the response key the rows sit under (`"products"` for `{"products": {"data": […]}}`) | optional — the frontend finds the paginated collection on its own |
+| `schema`    | the `table_data`/`tree_data` payload, INLINE | one of these two |
+| `schemaUrl` | the `index-data` endpoint, for the frontend to fetch instead | one of these two |
+
+`dataUrl` is a separate key because a `table_data` schema has never carried one: a
+hand-written page supplied it by knowing its own resource, and a resolved page
+cannot.
+
+**`schema` or `schemaUrl` — pick per resource.** Inline `schema` costs one round
+trip instead of two, and lets the schema depend on the request (a per-tenant column
+set, a role-filtered action list). `schemaUrl` lets a resolver hand over the URL it
+already has without building a table it may not need, and keeps the resolve response
+small. Send both and `schema` wins, so don't — it reads like two sources of truth.
+
+> A `tree` must serve `dataUrl` **unpaginated** (§8.1) — the frontend nests the whole
+> flat list client-side, so a paginated endpoint silently truncates the hierarchy.
+
+### 10.3 Saying "no page here"
+
+Two forms, both accepted:
+
+```
+404  { "page": null, "message": "Page not found." }      ← preferred
+200  { "page": null }
+```
+
+**A failed request is not a missing page.** A 500, a timeout or a malformed body is
+an *error*; the frontend keeps the two apart and must, or a backend outage would
+look like every URL in the app having been deleted. An unrecognised `type` is also
+treated as "no page" — a newer backend sending a type an older frontend doesn't know
+is an ordinary deployment state, and a 404 is a much better answer to it than a
+blank shell.
+
+### 10.4 Rendering checklist (dynamic page)
+
+1. Register a catch-all route **last**, so every real page outranks it.
+2. `GET {resolveUrl}?path=…`. No page ⇒ raise the framework's own 404 (Nuxt:
+   `createError({ statusCode: 404 })`), so the response carries a real status.
+3. Dispatch on `type` and hand `schema` to the renderer that type already has.
+4. `table`/`cards`/`tree`: seed sort/paging from the schema (§3), fetch `dataUrl`
+   with the §4 payload, and re-fetch on every sort/filter/page change.
+5. `html`: **sanitize before rendering.** The markup arrives as JSON a client can put
+   anything into, so it gets the same treatment as a `background` or an `icon` —
+   validate, never interpolate. The Nuxt layer's `sanitizeHtml()` drops scripts,
+   event handlers, `style` attributes and `javascript:` URLs against an allowlist.
+
+### 10.5 PHP usage
+
+```php
+use AriyaTech\DynamicUI\Models\Page\DynamicPage;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+
+class ProductPages
+{
+    // GET /products — schema inline (one round trip; can vary per request)
+    public function index(Request $request): DynamicPage
+    {
+        return DynamicPage::table(
+                Product::table(),
+                route('api.products.index'),   // index      → the ROWS
+                'products',                     // the key they sit under
+            )
+            ->title(trans('product::product.products'))
+            ->icon(LucideIcons::Package)
+            // Which shell it renders in. `$request->query('domain')` is the user's
+            // host, so one app can answer the same path differently per domain.
+            ->layout($request->query('domain') === config('app.admin_domain') ? 'admin' : 'customer');
+    }
+
+    // The same page, handing over the two endpoints instead of building the table.
+    public function indexByUrl(Request $request): DynamicPage
+    {
+        return DynamicPage::tableFrom(
+                route('api.products.tableData'),  // index-data → the COLUMNS
+                route('api.products.index'),      // index      → the ROWS
+                'products',
+            )
+            ->title(trans('product::product.products'))
+            ->layout('admin');
+    }
+
+    // GET /products/{id} — a detail page carries its own title, so none is set here.
+    public function show(string $id, Request $request): ?DynamicPage
+    {
+        $product = Product::find($id);
+
+        // null ⇒ the frontend 404s. Do NOT return an empty page for a missing record.
+        return $product ? DynamicPage::show($product->show()) : null;
+    }
+
+    // GET /products/{id}/edit
+    public function edit(string $id, Request $request): ?DynamicPage
+    {
+        $product = Product::find($id);
+
+        return $product ? DynamicPage::form($product->form()) : null;
+    }
+}
+```
+
+Register the patterns in `config/dynamic-ui.php`. They match in **declaration
+order, first hit wins**, and `{placeholder}` matches a single path segment — so
+concrete paths go above placeholder ones, or `products/{id}` captures the literal
+`"create"` out of `products/create`:
+
+```php
+'pages' => [
+    'enabled'    => true,
+    'route'      => '/api/dynamic-page',
+    'middleware' => ['api', 'auth:sanctum'],
+
+    'resolvers' => [
+        'products'           => [ProductPages::class, 'index'],
+        'products/create'    => [ProductPages::class, 'create'],
+        'products/{id}'      => [ProductPages::class, 'show'],
+        'products/{id}/edit' => [ProductPages::class, 'edit'],
+        'terms'              => fn () => DynamicPage::html(view('legal.terms')->render()),
+    ],
+],
+```
+
+A handler receives the matched placeholders, then the request — `show($id, $request)`
+— and returns a `DynamicPage`, or `null` to fall through to the next pattern.
+
+Apps whose routes live in the database (a CMS, a per-tenant menu) bind their own
+resolver instead and ignore the config map entirely:
+
+```php
+// A host binding registered first wins — the provider binds the default with bindIf.
+$this->app->bind(PageResolver::class, DatabasePageResolver::class);
+```
+
+### 10.6 Frontend rendering
+
+The Nuxt layer ships the catch-all route; it is **off by default**, because turning
+it on changes what the app does with every 404.
+
+```ts
+// nuxt.config.ts — file-based routing
+export default defineNuxtConfig({
+  extends: ['@ariyatech/dynamic-ui/nuxt'],
+  dynamicUi: {
+    // `layout` is only the FALLBACK, for pages that don't send one of their own.
+    dynamicPage: { enabled: true, layout: 'dynamic-panel' },
+  },
+})
+```
+
+An app that builds its own route table never sees that registration — `routes()`
+receives the scanned list and returns a replacement — so it appends the route
+itself:
+
+```ts
+// app/router.options.ts
+import type { RouterConfig } from '@nuxt/schema'
+import { dynamicPageRoute } from '#dynamic-ui-app/dynamic-page/route'
+
+export default <RouterConfig>{
+  routes: (_routes) => [
+    ..._routes,
+    dynamicPageRoute({ layout: 'dynamic-panel' }),   // LAST; layout = fallback only
+  ],
+}
+```
+
+The page applies the payload's `layout` with Nuxt's `setPageLayout()` on every
+resolve — including client-side navigations — so moving from an admin table to a
+customer detail page switches shells.
+
+Either way, nothing else is needed — the route resolves, renders and 404s on its
+own. A host that needs a `#custom` slot or its own handling of an `emitName` row
+action writes a thin page around the component instead:
+
+```vue
+<script setup lang="ts">
+import { DynamicPageComponent, useDynamicPage } from '@ariyatech/dynamic-ui'
+
+const route = useRoute()
+const { page, state, resolvePage, reload } = useDynamicPage()
+await resolvePage('/api/dynamic-page', route.path)
+if (state.value.notFound) throw createError({ statusCode: 404 })
+</script>
+
+<template>
+  <DynamicPageComponent :page="page" :reload="reload" @dynamic-emit="onAction">
+    <template #custom="{ field }">…</template>
+  </DynamicPageComponent>
+</template>
+```

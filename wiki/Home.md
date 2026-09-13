@@ -55,6 +55,7 @@ change.
 - **[[Tables-and-Cards]]** — columns, cell renderers, inline editing, the cards view.
 - **[[Trees]]** — hierarchies, drag re-parenting, and why the rows stay flat.
 - **[[Show-Pages]]** — read-only detail views: tabs, sections, fields.
+- **[[Dynamic-Pages]]** — one route for every screen: let the backend decide what a URL is.
 - **[[Sidebar]]** — the app shell, nav groups, badges, slots.
 - **[[Theming]]** — brand colours, dark mode, and the specificity traps.
 - **[[Troubleshooting]]** — the bugs that cost us a day each. Read this one.
