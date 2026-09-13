@@ -27,6 +27,7 @@ Routes). For the exhaustive API and the frontend JSON contract see:
 8. [Reference tables](#8-reference-tables)
 9. [Using DynamicUI as a package in another project](#9-using-dynamicui-as-a-package-in-another-project)
 10. [State 4 — One route for every screen](#10-state-4--one-route-for-every-screen-dynamicpage)
+11. [Two worked dynamic-page examples](#11-two-worked-dynamic-page-examples)
 
 ---
 
@@ -1101,3 +1102,292 @@ change with every filter, sort and page.
 
 Full contract: [`NUXT_INTEGRATION.md` §10](NUXT_INTEGRATION.md). Narrative version:
 README **Part 4**.
+
+---
+
+## 11. Two worked dynamic-page examples
+
+§10 covered the shape. These are two complete, copyable setups at opposite ends of
+the feature: the first is the everyday case driven entirely from config, the second
+is one app serving two domains with a resolver of its own.
+
+---
+
+### Example A — an admin resource, end to end
+
+**The goal.** `/products`, `/products/create`, `/products/42` and `/products/42/edit`
+all work, and the frontend has no page file for any of them.
+
+Everything below reuses builders you already wrote — `Product::table()`,
+`ProductRepository::getDynamicForm()`, `getDynamicShow()`. A dynamic page adds no new
+schema; it only says which of them a URL resolves to.
+
+<details open>
+<summary><b>1. The pages class</b> — <code>Pages/ProductPages.php</code></summary>
+
+```php
+namespace App\Pages;
+
+use AriyaTech\DynamicUI\Models\Page\DynamicPage;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+use App\Models\Product;
+use App\Repositories\ProductRepository;
+use Illuminate\Http\Request;
+
+class ProductPages
+{
+    public function __construct(private ProductRepository $products) {}
+
+    /** GET /products — the index table. */
+    public function index(Request $request): DynamicPage
+    {
+        return DynamicPage::table(
+                Product::table(),                    // the SAME schema indexTableData sends
+                route('admin.products.index'),       // index → the ROWS
+                'products',                          // the key they sit under
+            )
+            ->title(trans('product::product.products'))
+            ->description(trans('product::product.catalogue'))
+            ->icon(LucideIcons::Package)
+            ->layout('admin');
+    }
+
+    /** GET /products/create — the empty form. */
+    public function create(Request $request): DynamicPage
+    {
+        return DynamicPage::form($this->products->getDynamicForm())
+            ->layout('admin');
+    }
+
+    /** GET /products/{id} — the detail page. */
+    public function show(string $id, Request $request): ?DynamicPage
+    {
+        // null ⇒ the frontend renders its own 404. Never hand back an empty page for
+        // a missing record — the user would get a blank screen instead of "not found".
+        if (! Product::whereKey($id)->exists())
+        {
+            return null;
+        }
+
+        // No ->title() here: a show page renders its heading from its own schema, so
+        // setting one would draw a second, blank header above it.
+        return DynamicPage::show($this->products->getDynamicShow($id))
+            ->layout('admin');
+    }
+
+    /** GET /products/{id}/edit — the pre-filled form. */
+    public function edit(string $id, Request $request): ?DynamicPage
+    {
+        $product = Product::find($id);
+
+        return $product
+            ? DynamicPage::form($this->products->getDynamicForm($product))->layout('admin')
+            : null;
+    }
+}
+```
+</details>
+
+<details>
+<summary><b>2. The config</b> — <code>config/dynamic-ui.php</code></summary>
+
+```php
+'pages' => [
+    'enabled'    => true,
+    'route'      => '/api/dynamic-page',
+    'middleware' => ['api', 'auth:sanctum'],   // no more public than the pages it describes
+
+    'resolvers' => [
+        'products'           => [ProductPages::class, 'index'],
+        'products/create'    => [ProductPages::class, 'create'],   // ← BEFORE products/{id}
+        'products/{id}'      => [ProductPages::class, 'show'],
+        'products/{id}/edit' => [ProductPages::class, 'edit'],
+    ],
+],
+```
+
+**Order matters.** Patterns match top-down, first hit wins. `products/create` must sit
+above `products/{id}`, or the literal `"create"` is captured as an id and the user gets
+"product create not found".
+</details>
+
+<details>
+<summary><b>3. The frontend</b> — <code>nuxt.config.ts</code></summary>
+
+```ts
+export default defineNuxtConfig({
+  extends: ['@ariyatech/dynamic-ui/nuxt'],
+
+  dynamicUi: {
+    // `layout` is the FALLBACK only — each page above sends its own.
+    dynamicPage: { enabled: true, layout: 'admin' },
+  },
+
+  runtimeConfig: {
+    public: {
+      dynamicUi: { pageResolveUrl: '/api/dynamic-page' },   // must match `route` above
+    },
+  },
+})
+```
+
+That is the entire frontend change. No page files, no components, no route table.
+</details>
+
+**What you get:**
+
+| URL | Resolver returns | Renders | Rows from |
+|-----|------------------|---------|-----------|
+| `/products` | `::table(…, $indexUrl)` | the table, with filters/sort/paging/export | `GET admin/products` |
+| `/products/create` | `::form($form)` | the create form | inline |
+| `/products/42` | `::show($show)` | the detail page | inline |
+| `/products/42/edit` | `::form($form)` | the pre-filled form | inline |
+| `/products/nope` | `null` | the app's own 404, with a real 404 status | — |
+
+Adding `/products/42/history` later is **one line in `resolvers` and one method**. The
+frontend is not redeployed.
+
+---
+
+### Example B — one app, two domains, plus CMS pages
+
+**The goal.** `admin.acme.com` is the back office; `shop.acme.com` is the storefront;
+both are served by one Laravel app and one Nuxt app. The same path must resolve
+differently per domain, and marketing wants to add pages without a developer.
+
+This one outgrows the config map, so it binds its own resolver.
+
+<details open>
+<summary><b>1. A resolver that branches on the domain</b> — <code>Support/PortalPageResolver.php</code></summary>
+
+```php
+namespace App\Support;
+
+use AriyaTech\DynamicUI\Contracts\PageResolver;
+use AriyaTech\DynamicUI\Models\Page\DynamicPage;
+use App\Models\CmsPage;
+use App\Models\Product;
+use Illuminate\Http\Request;
+
+class PortalPageResolver implements PageResolver
+{
+    public function resolve(string $path, Request $request): ?DynamicPage
+    {
+        // The host the USER is on. You cannot read this off the request itself: the
+        // Host header here belongs to the call the FRONTEND made (your API's own
+        // domain), and under SSR that call comes from the Nuxt server, not a browser.
+        $domain = (string) $request->query('domain');
+        $isAdmin = $domain === config('portal.admin_domain');
+
+        return $isAdmin
+            ? $this->admin($path, $request)
+            : $this->storefront($path, $request);
+    }
+
+    private function admin(string $path, Request $request): ?DynamicPage
+    {
+        return match (true) {
+            $path === '/products' => DynamicPage::tableFrom(
+                    route('admin.products.tableData'),   // index-data → the COLUMNS
+                    route('admin.products.index'),       // index      → the ROWS
+                    'products',
+                )
+                ->title(trans('product::product.products'))
+                ->layout('admin'),
+
+            default => null,
+        };
+    }
+
+    private function storefront(string $path, Request $request): ?DynamicPage
+    {
+        // Same path, different page: the storefront gets cards, not an admin table,
+        // and a public endpoint rather than the guarded one.
+        if ($path === '/products')
+        {
+            return DynamicPage::cards(
+                    Product::publicTable(),
+                    route('shop.products.index'),
+                    'products',
+                )
+                ->title(trans('shop::shop.browse'))
+                ->layout('customer');
+        }
+
+        // Anything else: a CMS page, if marketing has published one at this slug.
+        $page = CmsPage::where('slug', trim($path, '/'))
+            ->where('is_published', true)
+            ->first();
+
+        return $page
+            ? DynamicPage::html($page->body)
+                ->title($page->title)
+                ->description($page->excerpt)
+                ->background($page->hero_colour)     // validated frontend-side
+                ->layout('customer')
+                ->meta(['published_at' => $page->published_at?->toIso8601String()])
+            : null;
+    }
+}
+```
+</details>
+
+<details>
+<summary><b>2. Bind it</b> — <code>Providers/AppServiceProvider.php</code></summary>
+
+```php
+use AriyaTech\DynamicUI\Contracts\PageResolver;
+use App\Support\PortalPageResolver;
+
+public function register(): void
+{
+    // The package binds its ConfigPageResolver with bindIf, so binding here wins and
+    // the `resolvers` config map is ignored entirely.
+    $this->app->bind(PageResolver::class, PortalPageResolver::class);
+}
+```
+</details>
+
+<details>
+<summary><b>3. The frontend</b> — unchanged from Example A</summary>
+
+```ts
+dynamicUi: {
+  dynamicPage: { enabled: true, layout: 'customer' },   // fallback for pages sending none
+},
+```
+
+The layout switch is entirely server-side: `->layout('admin')` vs
+`->layout('customer')` on the descriptor, applied with Nuxt's `setPageLayout()` on
+every resolve — including client-side navigations, so crossing from an admin screen
+to a storefront one swaps the whole shell.
+</details>
+
+**What you get:**
+
+| Domain | URL | Renders |
+|--------|-----|---------|
+| `admin.acme.com` | `/products` | the admin table, in the `admin` layout |
+| `shop.acme.com` | `/products` | the public cards grid, in the `customer` layout |
+| `shop.acme.com` | `/about-us` | a CMS page, if one is published at that slug |
+| `shop.acme.com` | `/anything-else` | the app's 404 |
+
+Marketing publishes `/black-friday` in the CMS and the URL is live — no deploy on
+either side.
+
+#### Two things this example depends on
+
+- **`::tableFrom()` vs `::table()`.** The admin branch hands over the two routes it
+  already has (`index-data` + `index`) instead of building a `DynamicTable`. That
+  costs the frontend one extra request but means the resolver builds nothing on a
+  path it may not even match. Use inline `::table()` when the schema depends on the
+  request — a per-tenant column set, a role-filtered action list — since the schema
+  endpoint may not know the caller.
+- **`::html()` is sanitized frontend-side.** A CMS body goes through an allowlist
+  before it renders: scripts, `on*` handlers, `style`/`id` attributes and
+  `javascript:` URLs are dropped. That is deliberate — the body is written by
+  whoever can edit CMS rows, which is not the same trust level as your codebase — but
+  it does mean a marketing page that relies on inline styles will silently lose them.
+  Give them classes your frontend already ships instead.
+
+---
