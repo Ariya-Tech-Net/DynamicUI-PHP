@@ -11,6 +11,36 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.7.0] — 2026-09-15
+
+**Stable.** Pairs with `@ariyatech/dynamic-ui` **1.7.0** — dynamic pages are a shared
+payload shape (`NUXT_INTEGRATION.md` §10), so both halves must move together. This
+promotes the `v1.7.0-beta.1` line unchanged and adds the one item below.
+
+### Added
+
+- **`darkTailwindClasses` on an action** — a second colour, for dark mode
+  (`NUXT_INTEGRATION.md` §3.3, §6). An action's colour has always been a single
+  `TailwindClasses` case chosen for a LIGHT panel, and several of them are unusable
+  on a dark one: `text-gray-900` is near-black on near-black and the deep `primary`
+  steps barely separate from the surface, so an Edit button simply vanished when the
+  panel was dark.
+  - **`TailwindClasses::dark()`** maps a light colour to its dark counterpart —
+    `TextDanger` → `TextRed400`, `TextGray900` → `TextGray100`, the deep `primary`
+    steps → `TextPrimary300`. `text-primary` maps to **null** on purpose: it is a CSS
+    variable the frontend already flips per mode, so pinning a shade would fight the
+    theme. New cases back the mapping: `TextGray100`, `TextGray300`, `TextRed400`,
+    `TextGreen400`, `TextYellow400`, `TextSky400`, `TextBlue400`, and the `fill-*`
+    twins.
+  - **`ColumnAction` and `ShowAction` derive it** when the caller doesn't pass one,
+    so every existing call site emits a legible dark mode with no change —
+    `ColumnAction::deleteAction()` starts sending `text-red-400` for dark on its own.
+    Pass a value to override, or `null` to opt out. `ShowAction::color()` re-derives,
+    and `ShowAction::darkColor()` sets it directly.
+  - The key is **omitted entirely** when there is nothing to send, so a payload that
+    doesn't need it is byte-identical to before.
+  - Send the class **unprefixed**; the frontend adds Tailwind's `dark:` variant.
+
 ## [v1.7.0-beta.1] — 2026-09-13
 
 **Beta.** Pairs with `@ariyatech/dynamic-ui` **1.7.0-beta.1** — dynamic pages are a

@@ -30,19 +30,28 @@ class ShowAction implements Arrayable, JsonSerializable {
         public ?string                 $link = null,
         public ?FormMethods            $method = null,
         public ?TailwindClasses        $tailwindClasses = TailwindClasses::TextPrimary,
+        /**
+         * The colour to use on a DARK panel (§3.3). Derived from $tailwindClasses
+         * when left null, so an existing caller needs no change.
+         */
+        public ?TailwindClasses        $darkTailwindClasses = null,
     ) {
+        // Promoted properties are assigned before this body runs, so the derived
+        // default is applied here rather than in the signature (where it could not
+        // reference another parameter).
+        $this->darkTailwindClasses ??= $this->tailwindClasses?->dark();
     }
 
     /** A button that emits a frontend event (the SPA decides what to do). */
-    public static function emit(string $label, string $event, LucideIcons|string|null $icon = null, TailwindClasses $color = TailwindClasses::TextPrimary): self
+    public static function emit(string $label, string $event, LucideIcons|string|null $icon = null, TailwindClasses $color = TailwindClasses::TextPrimary, ?TailwindClasses $darkColor = null): self
     {
-        return new self(label: $label, icon: $icon, emitName: $event, tailwindClasses: $color);
+        return new self(label: $label, icon: $icon, emitName: $event, tailwindClasses: $color, darkTailwindClasses: $darkColor);
     }
 
     /** A button that navigates to / calls a URL (optionally with an HTTP method). */
-    public static function link(string $label, string $url, LucideIcons|string|null $icon = null, ?FormMethods $method = null, TailwindClasses $color = TailwindClasses::TextPrimary): self
+    public static function link(string $label, string $url, LucideIcons|string|null $icon = null, ?FormMethods $method = null, TailwindClasses $color = TailwindClasses::TextPrimary, ?TailwindClasses $darkColor = null): self
     {
-        return new self(label: $label, icon: $icon, link: $url, method: $method, tailwindClasses: $color);
+        return new self(label: $label, icon: $icon, link: $url, method: $method, tailwindClasses: $color, darkTailwindClasses: $darkColor);
     }
 
     public function icon(LucideIcons|string|null $icon): self
@@ -54,6 +63,16 @@ class ShowAction implements Arrayable, JsonSerializable {
     public function color(TailwindClasses $color): self
     {
         $this->tailwindClasses = $color;
+        // Re-derive: a colour set after construction would otherwise keep the dark
+        // counterpart of the colour it replaced.
+        $this->darkTailwindClasses = $color->dark();
+        return $this;
+    }
+
+    /** Override the derived dark-mode colour. */
+    public function darkColor(?TailwindClasses $color): self
+    {
+        $this->darkTailwindClasses = $color;
         return $this;
     }
 
@@ -72,6 +91,7 @@ class ShowAction implements Arrayable, JsonSerializable {
             'link'            => $this->link,
             'method'          => $this->method?->value,
             'tailwindClasses' => $this->tailwindClasses?->value,
+            'darkTailwindClasses' => $this->darkTailwindClasses?->value,
         ], fn ($v) => $v !== null);
     }
 }

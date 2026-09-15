@@ -969,9 +969,22 @@ Action buttons live in each row's `actions` key (the actions column's
   "emitName": "deleteButtonClicked",  // present ⇒ emit this event instead of navigating
   "iconName": "Trash2",               // Lucide icon name
   "label": "Delete",                  // optional
-  "tailwindClasses": "text-danger"    // colour class
+  "tailwindClasses": "text-danger",   // colour class, for a LIGHT panel
+  "darkTailwindClasses": "text-red-400" // the same enum, for dark — see below
 }
 ```
+
+**Colour is per mode.** `tailwindClasses` is a light-mode colour, and several values
+of the enum are unusable on a dark panel: `text-gray-900` is near-black on
+near-black, and the deep `primary` steps barely separate from the surface.
+`darkTailwindClasses` carries the counterpart, **unprefixed** — the frontend adds
+Tailwind's `dark:` variant.
+
+It is **derived, not required**: `ColumnAction` and `ShowAction` fill it from
+`TailwindClasses::dark()` when the caller doesn't pass one, so existing code emits a
+legible dark mode with no change. `text-primary` maps to nothing on purpose — it is
+a CSS variable the frontend already flips per mode. Pass an explicit value to
+override the derived one, or `null` to opt out.
 
 If `emitName` is present (e.g. delete), emit that event and handle it (confirm +
 call `link`); otherwise treat `link` as a navigation target.
@@ -1016,7 +1029,8 @@ interface RowAction {
   emitName?: string;
   iconName?: string;
   label?: string;
-  tailwindClasses?: string;
+  tailwindClasses?: string;      // light mode
+  darkTailwindClasses?: string;  // dark mode; absent ⇒ the light one applies to both
 }
 ```
 
@@ -1400,7 +1414,8 @@ URL. Used at the page top, on a list item, or on a table.
   "emitName": "deleteButtonClicked", // present ⇒ emit this event (confirm, call, refresh)
   "link": "https://…",               // present ⇒ navigate / call
   "method": "POST",                  // optional HTTP method for a link call
-  "tailwindClasses": "text-danger"   // colour class
+  "tailwindClasses": "text-danger",  // colour class, for a LIGHT panel
+  "darkTailwindClasses": "text-red-400" // the same enum, for dark — see §3.3
 }
 ```
 
@@ -1449,7 +1464,8 @@ interface ShowAction {
   emitName?: string;        // present ⇒ emit; else use link
   link?: string;
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  tailwindClasses?: string;
+  tailwindClasses?: string;      // light mode
+  darkTailwindClasses?: string;  // dark mode; absent ⇒ the light one applies to both
 }
 
 interface ShowColumn {

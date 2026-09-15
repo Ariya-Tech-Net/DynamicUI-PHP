@@ -15,14 +15,26 @@ class ColumnAction {
     public ?LucideIcons $iconName = LucideIcons::Pen;
     public ?string $label = null;
     public ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary;
+    /**
+     * The colour to use on a DARK panel (§3.3). Left null it is derived from
+     * `$tailwindClasses` via {@see TailwindClasses::dark()}, so every existing
+     * caller gets a legible dark mode without passing anything; pass a value to
+     * override that, or `TailwindClasses::TextPrimary` to opt out (primary is
+     * already mode-aware on the frontend, so it maps to nothing).
+     */
+    public ?TailwindClasses $darkTailwindClasses = null;
 
-    public function __construct(?string $link = null, ?string $emitName = null, ?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary)
+    public function __construct(?string $link = null, ?string $emitName = null, ?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary, ?TailwindClasses $darkTailwindClasses = null)
     {
         $this->link = $link;
         $this->emitName = $emitName;
         $this->iconName = $iconName;
         $this->label = $label;
         $this->tailwindClasses = $tailwindClasses;
+        // Derived, not required: the light colour already says what this action
+        // means, and its dark counterpart is a property of the colour rather than
+        // of the call site.
+        $this->darkTailwindClasses = $darkTailwindClasses ?? $tailwindClasses?->dark();
     }
 
     public static function deleteAction($id, $name, $domain = 'admin'): array
@@ -47,25 +59,27 @@ class ColumnAction {
         ))->toArray();
 
     }
-    public static function linkAction(?string $link = null,?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary): array
+    public static function linkAction(?string $link = null,?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary, ?TailwindClasses $darkTailwindClasses = null): array
     {
         return (new ColumnAction(
             link: $link,
             iconName: $iconName,
             label: $label,
-            tailwindClasses: $tailwindClasses
+            tailwindClasses: $tailwindClasses,
+            darkTailwindClasses: $darkTailwindClasses
         ))->toArray();
 
     }
 
-    public static function showAction($id, $name, $color = TailwindClasses::TextPrimary, $label = '', $iconName = LucideIcons::Eye, $domain = 'nuxt_admin'): array
+    public static function showAction($id, $name, $color = TailwindClasses::TextPrimary, $label = '', $iconName = LucideIcons::Eye, $domain = 'nuxt_admin', ?TailwindClasses $darkColor = null): array
     {
         $names = Str::plural($name);
         return (new ColumnAction(
             link: route("$domain.{$names}.show", [$name => $id]),
             iconName: $iconName,
             label: $label,
-            tailwindClasses: $color
+            tailwindClasses: $color,
+            darkTailwindClasses: $darkColor
         ))->toArray();
 
     }
