@@ -11,10 +11,14 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
-## [Unreleased]
+## [v1.7.1] — 2026-09-16
 
-**Documentation only — no package code changed, so there is nothing here that needs a
-tag of its own.** Fold it into the next release.
+**Documentation only — no package code changed.** Tagged so host apps can pin the
+release whose docs describe what `@ariyatech/dynamic-ui` **1.7.1** expects of this side;
+`composer require` against `v1.7.0` and `v1.7.1` installs byte-identical PHP.
+
+Pairs with `@ariyatech/dynamic-ui` **1.7.1**, which is where the behaviour these
+sections describe actually shipped.
 
 ### Changed
 
