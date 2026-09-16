@@ -112,15 +112,27 @@ class Member extends SearchableModel
     public static function table(string $guard = 'admin'): DynamicTable
     {
         return DynamicTable::make()
-            // text column that also shows a thumbnail from another key
-            ->add(TableColumn::text('name', trans('about::table.name'))->image('photo_url'))
+            // The NAME is the link to this row's show page (NUXT_INTEGRATION.md §3.3.2):
+            // `->hasAction()` marks the cell as carrying a ColumnAction, and the Resource
+            // below fills it. Use the FLUENT method, never TableColumn::actions() — that
+            // one sets searchable/sortable false at construction and would cost the table
+            // its name search and sort.
+            ->add(TableColumn::text('name', trans('about::table.name'))
+                ->image('photo_url')->hasAction())
             // a translatable column: search by the json key, DISPLAY the localized accessor
             ->add(TableColumn::text('role_translations', trans('about::table.role'))
                 ->displayKey('role')->notSortable())
+            // A RELATIONAL column: filters and sorts by the foreign key, but renders a
+            // link to the BRANCH's show page. `search_key` stays branch_id so the filter
+            // still works; `display_key` moves to the key carrying the action (§3.3.2).
+            ->add(TableColumn::text('branch_id', trans('about::table.branch'))
+                ->displayKey('branch')->hasAction())
             ->add(TableColumn::number('sort', trans('about::table.sort')))
             ->add(TableColumn::boolean('is_published', trans('about::table.published')))
             ->add(TableColumn::date('created_at', trans('about::table.created_at')))
-            // the row actions column (show / edit / delete buttons)
+            // The row actions column — edit / delete. No SHOW button: the name cell
+            // above is the route to the detail page, so a button beside it would be a
+            // second control to the same place.
             ->add(TableColumn::actions('actions', trans('about::table.actions')))
             ->defaultSort('sort', 'asc')
             ->exportUrl(route('admin.members.export')); // optional: enables the export button
@@ -174,15 +186,24 @@ class IndexMemberResource extends JsonResource
     {
         return [
             'id'           => $this->id,
-            'name'         => $this->name,
+            // The name cell holds ONE action, and a label with no icon renders as
+            // clickable text rather than a button (§3.3.2). `iconName: null` is the
+            // whole difference between a link and a button here.
+            'name'         => [ColumnAction::showAction($this->id, 'member',
+                                   label: $this->name, iconName: null)],
+            // A RELATIONAL cell links to the related record's own show page. The column
+            // keeps `search_key: 'branch_id'` so it still filters and sorts by the
+            // foreign key; only `display_key` moves to the key holding the action.
+            'branch'       => [ColumnAction::showAction($this->branch_id, 'branch',
+                                   label: $this->branch?->name ?? '--', iconName: null)],
             'photo_url'    => $this->photo_url,   // read by the column's ->image('photo_url')
             'role'         => $this->role ?? '--', // read by the column's ->displayKey('role')
             'sort'         => $this->sort,
             'is_published' => (bool) $this->is_published,
             'created_at'   => $this->created_at,
-            // the `actions` column reads this array of buttons
+            // the `actions` column reads this array of buttons — note there is no
+            // showAction here; the name cell above already goes to the show page.
             'actions'      => [
-                ColumnAction::showAction($this->id, 'member'),   // → nuxt_admin.member.show
                 ColumnAction::editAction($this->id, 'member'),   // → nuxt_admin.member.edit
                 // Anything the three helpers don't cover — `linkAction()` is the
                 // general case. Same button, you just supply the route and the look.
@@ -594,6 +615,11 @@ public function getDynamicShow($id): DynamicShow
                 ->add(ShowField::image(trans('about::show.photo'), $member->photo_url)->colSpan(2))
                 ->add(ShowField::text(trans('about::show.name'), $member->name)->icon(LucideIcons::User))
                 ->add(ShowField::email(trans('about::show.email'), $member->email)->icon(LucideIcons::Mail))
+                // A relational field links to the related record's own show page, the
+                // same rule the table's relational cell follows (§3.3.3). Send the
+                // related record's NAME as the value and its show route as the href.
+                ->add(ShowField::link(trans('about::show.branch'), $member->branch?->name,
+                    route('nuxt_admin.branches.show', $member->branch_id))->icon(LucideIcons::Building))
                 ->add(ShowField::boolean(trans('about::show.published'), $member->is_published))
                 ->add(ShowField::dateTime(trans('about::show.created_at'), $member->created_at))
                 ->add(ShowField::html(trans('about::show.description'), $member->description)->colSpan(2))

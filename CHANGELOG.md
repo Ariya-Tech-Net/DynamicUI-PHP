@@ -11,6 +11,50 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.8.0] — 2026-09-16
+
+**Minor — one default changes, and it removes a button.** Pairs with
+`@ariyatech/dynamic-ui` **1.7.3**.
+
+> **Upgrading:** `ColumnAction::generateActions()` no longer emits a **show** button.
+> A table that calls it and has **not** linked its primary column to the show page now
+> has no route to its detail page at all. Either link the primary column (§3.3.2, the
+> point of this release) or restore the button per call with `withView: true`.
+
+### Changed
+
+- **`generateActions()`'s `$withView` defaults to `false`.** A row now reaches its
+  detail page through its own primary cell — the name/code column, rendered as a link —
+  so a show button beside it is a second control to the same place. Deliberate and
+  breaking-ish; see the note above.
+
+- **`DynamicTable::exportableColumns()` no longer drops every `has_action` column.**
+  It never occurred to the old filter that a `has_action` column could *be* data: a
+  linked primary column carries the flag, so the export quietly lost its identifying
+  column — a sheet of orders with no order number. A **pure** actions column is the one
+  with no `search_key` (`actions()` never sets one, a real data column always has it),
+  and that, not the flag, is now what excludes it.
+
+- **`TableExporter` writes an action cell's `label`.** The label is the text the table
+  displays, so it is what belongs in the sheet; the old path `json_encode`d the whole
+  `ColumnAction` array into the cell. Ordinary arrays — a tags list, a translations map
+  — still serialise exactly as before: a cell counts as action-shaped only when every
+  entry carries `link` or `emitName`.
+
+### Added
+
+- **`NUXT_INTEGRATION.md` §3.3.2 "Navigating to a show page"** and **§3.3.3** (the show
+  page's relational fields), with the three gotchas that each cost real debugging:
+  use the fluent `->hasAction()` and not `TableColumn::actions()` (which zeroes
+  `searchable`/`sortable` at construction and would cost the table its name search);
+  mark the column `->cardTitle()` if the resource also renders as cards; and the export
+  follows the label.
+- **`EXAMPLES.md` — the worked Member table is now the reference implementation**: a
+  linked name column, a relational `branch_id`/`branch` cell that still filters by the
+  foreign key, row actions without a show button, and a `ShowField::link()` relational
+  field on the show page (the first time `ShowField::link()` is demonstrated at all).
+- §6.3 gains a note that a relational show field is a `link` by default.
+
 ## [v1.7.2] — 2026-09-16
 
 **Documentation only — no package code changed.** Pairs with

@@ -177,8 +177,16 @@ class DynamicTable implements Arrayable, JsonSerializable {
     /** Visible data columns (shown in the table, excluding the actions column). */
     public function exportableColumns(): array
     {
+        // `has_action` alone is not "not data". A PRIMARY column rendered as a link to
+        // its show page (§3.3.2) carries has_action too, and dropping it took the
+        // export's identifying column with it — a sheet of orders with no order number.
+        //
+        // A *pure* actions column is the one with no `search_key`: `actions()` never
+        // sets one, while a real data column always has it (that is what it filters and
+        // sorts by). So that, not the flag, is what distinguishes them.
         return collect($this->columns)
-            ->filter(fn (TableColumn $column) => $column->show_in_table && !$column->has_action)
+            ->filter(fn (TableColumn $column) => $column->show_in_table
+                && (!$column->has_action || $column->search_key !== null))
             ->values()
             ->all();
     }

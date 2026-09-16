@@ -1036,30 +1036,7 @@ it turns the cell's own TEXT into a link to a related entity ("the patient name 
 appointments row links to that patient", §3.1), and it is what a `toggle` cell POSTs to.
 It is not the way to give a row its buttons.
 
-**Colour is per mode.** `tailwindClasses` is a light-mode colour, and several of
-the enum's values are unusable on a dark panel: `text-gray-900` is near-black on
-near-black, and the deep `primary` steps barely separate from the surface. Send
-`darkTailwindClasses` alongside it and the frontend applies that one under `.dark`.
-Omit it and the light colour applies in both modes — which is the old behaviour, so
-nothing changes for a payload that does not send it.
-
-Send the class **unprefixed** (`text-gray-100`, the same enum as the light field);
-the frontend adds the `dark:` variant itself. A value that already carries the
-prefix is passed through unchanged, so either spelling works.
-
-It is **derived, not required**: `ColumnAction` and `ShowAction` fill it from
-`TailwindClasses::dark()` when the caller doesn't pass one, so existing PHP emits a
-legible dark mode with no change. `text-primary` maps to nothing on purpose — it is a
-CSS variable the frontend already flips per mode. Pass an explicit value to override
-the derived one, or `null` to opt out.
-
-> **The colour must be one the layer safelists.** These classes exist only inside an
-> API response, where Tailwind's scanner cannot see them, so the layer's
-> `tailwind.config.ts` lists the enum explicitly — plain and `dark:`-prefixed. A
-> colour outside that list generates no CSS and silently does nothing; adding a new
-> one to the PHP enum means adding it there too.
-
-### 3.3.1 The page header's buttons (`createUrl`, `exportUrl`)
+#### 3.3.1 The page header's buttons (`createUrl`, `exportUrl`)
 
 `table_data` also drives the buttons in the page header, so a page doesn't hand-wire
 them:
@@ -1091,6 +1068,108 @@ them:
 - **export** — the button renders whenever a URL is resolvable. Note `enableExport: true`
   **alone is not enough**: with no `exportUrl` there is nothing to fetch, so the button
   stays hidden. On the PHP side call `->exportUrl(route(...))`, which sets both.
+
+#### 3.3.2 Navigating to a show page
+
+**A row reaches its detail page through its own primary cell, not through a show
+button.** The name (or code, or invoice number) *is* the link; a relational cell —
+`user_id`, `customer_id` — links to the **related** record's show page the same way.
+
+It is the same mechanism as every other row button: `has_action` on the column, a
+`ColumnAction` in the Resource. What makes it read as text rather than a button is
+simply a **label with no icon**:
+
+```jsonc
+// the row, as the index Resource returns it
+{
+  "id": 42,
+  "name":     [ { "link": "/admin/members/42/show",   "label": "Dr. Sara" } ],
+  "customer": [ { "link": "/admin/customers/7/show",  "label": "Acme Ltd"  } ],
+  "actions":  [ /* edit, delete — no show button */ ]
+}
+```
+
+An action with `label` and no `iconName` renders as clickable text in the cell. With
+an `iconName` it is a button. Nothing else changes.
+
+```php
+// Columns. `->hasAction()` FLUENT, never TableColumn::actions() — see the gotcha below.
+TableColumn::text('name', __('Name'))->hasAction(),
+TableColumn::text('customer_id', __('Customer'))->displayKey('customer')->hasAction(),
+TableColumn::actions(),
+```
+
+```php
+// Resource. `iconName: null` is what turns the button into a link.
+'name'     => [ColumnAction::showAction($this->id, 'member',
+                   label: $this->name, iconName: null)],
+'customer' => [ColumnAction::showAction($this->customer_id, 'customer',
+                   label: $this->customer->name, iconName: null)],
+'actions'  => ColumnAction::generateActions($this->id, 'member'),
+```
+
+`generateActions()` no longer emits a show button — `$withView` defaults to **false**,
+because the primary cell is now the route to the show page and a button beside it is a
+second control to the same place. A table that has *not* linked its primary column must
+pass `withView: true`, or its rows have no route to their detail page at all.
+
+**Why the relational cell keeps `search_key: "customer_id"`.** `search_key` is what the
+table filters and sorts by, so it stays the foreign key — the column still gets its
+ordinary filter. Only `display_key` moves, to the key holding the action. That split is
+what lets one cell be a working filter *and* a link.
+
+##### Three gotchas, each of which has bitten
+
+- **Use the fluent `->hasAction()`, not `TableColumn::actions()`.** `actions()` sets
+  `searchable: false, sortable: false` at construction — applying it to your name column
+  costs the table its name search and sort, which is a poor trade for a link. The fluent
+  method only sets the flag.
+- **Mark it `->cardTitle()` if the resource also renders as cards.** A `has_action`
+  column with no `card_slot` is taken as the card's *actions* slot, so a linked name
+  column would vanish from the card's heading. An explicit slot wins over that (§3.4).
+- **The export follows the label.** A `has_action` column that has a `search_key` is
+  treated as a data column by `exportableColumns()`, and `TableExporter` writes the
+  action's **label** into the sheet. Without that, the primary column either dropped out
+  of the export entirely or arrived as a JSON blob.
+
+#### 3.3.3 The same on a show page
+
+A show page's relational fields follow the same rule — `ShowField::link()`, whose
+`href` points at the related record:
+
+```php
+ShowField::text(__('Reference'), $order->reference),
+ShowField::link(__('Customer'), $order->customer->name,
+    route('nuxt_admin.customers.show', $order->customer_id)),
+ShowField::link(__('Assigned to'), $order->agent->name,
+    route('nuxt_admin.users.show', $order->user_id)),
+```
+
+which emits `{ "type": "link", "label": …, "value": …, "href": … }` (§6.3). An external
+`href` opens in a new tab; an internal one goes through the SPA router.
+
+**Colour is per mode.** `tailwindClasses` is a light-mode colour, and several of
+the enum's values are unusable on a dark panel: `text-gray-900` is near-black on
+near-black, and the deep `primary` steps barely separate from the surface. Send
+`darkTailwindClasses` alongside it and the frontend applies that one under `.dark`.
+Omit it and the light colour applies in both modes — which is the old behaviour, so
+nothing changes for a payload that does not send it.
+
+Send the class **unprefixed** (`text-gray-100`, the same enum as the light field);
+the frontend adds the `dark:` variant itself. A value that already carries the
+prefix is passed through unchanged, so either spelling works.
+
+It is **derived, not required**: `ColumnAction` and `ShowAction` fill it from
+`TailwindClasses::dark()` when the caller doesn't pass one, so existing PHP emits a
+legible dark mode with no change. `text-primary` maps to nothing on purpose — it is a
+CSS variable the frontend already flips per mode. Pass an explicit value to override
+the derived one, or `null` to opt out.
+
+> **The colour must be one the layer safelists.** These classes exist only inside an
+> API response, where Tailwind's scanner cannot see them, so the layer's
+> `tailwind.config.ts` lists the enum explicitly — plain and `dark:`-prefixed. A
+> colour outside that list generates no CSS and silently does nothing; adding a new
+> one to the PHP enum means adding it there too.
 
 ### 3.4 Cards — the same table, re-slotted
 
@@ -1130,6 +1209,11 @@ backend change**.
 | `footer` | A muted line in the footer, beside the actions. |
 | `hidden` | Shown in the table, never on a card. |
 | *absent* | Falls through to the card body as a labelled field. |
+
+An **explicit `card_slot` wins over the `has_action` shortcut**: a primary column that
+links to its own show page (§3.3.2) carries `has_action` and is normally the card's
+title, so annotate it `cardTitle()` or it is taken for the card's actions slot and the
+card loses its heading.
 
 Because an un-slotted column still renders, **an existing table needs no card metadata
 at all** to produce usable cards — the first column is promoted to the title and the
@@ -1616,6 +1700,13 @@ placed it — and works across tabs. Use it for domain-specific visualisations
   "colSpan": 1
 }
 ```
+
+> **A relational field is a `link`, by default.** `user_id`, `customer_id` and the like
+> point at a record that has its own show page, so send the related record's name as the
+> `value` and its show route as the `href` — the same rule a table's relational cell
+> follows (§3.3.2/§3.3.3). `ShowField::link($label, $value, $href)` builds it, and
+> `->href()` upgrades any existing field. An external `href` opens in a new tab; an
+> internal one goes through the SPA router.
 
 | `type`     | Render as                                            |
 |------------|------------------------------------------------------|

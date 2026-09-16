@@ -84,7 +84,18 @@ class ColumnAction {
 
     }
 
-    public static function generateActions($id, $name, $withDelete = true, $withEdit = true, $withView = true)
+    /**
+     * The standard row buttons.
+     *
+     * `$withView` defaults to FALSE: a row reaches its detail page through its own
+     * primary cell — the name/code column, rendered as a link via `->hasAction()` and a
+     * labelled {@see showAction()} in the Resource (NUXT_INTEGRATION.md §3.3.2) — so a
+     * separate show button is a second control to the same place.
+     *
+     * Pass `withView: true` for a table that has NOT linked its primary column; without
+     * one of the two, the row has no route to its show page at all.
+     */
+    public static function generateActions($id, $name, $withDelete = true, $withEdit = true, $withView = false)
     {
         $actions = [];
         if ($withDelete)
