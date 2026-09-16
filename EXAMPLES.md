@@ -1094,6 +1094,74 @@ A signed-out answer is a `401`, or `user: null` — either way the nav goes with
 
 ---
 
+### 8.9 Recipe — the platform endpoint (branding)
+
+The platform's name, icon, favicon and brand colours, from one **public** endpoint
+(`NUXT_INTEGRATION.md` §11). Unauthenticated and cacheable on purpose: the login screen
+has to be branded before a session exists, and branding is per-tenant where the session
+(§8.8) is per-user.
+
+**Service** — reads the tenant's settings row; reused by anything else that needs the
+brand (a mail theme, a PDF header), which is why it is not in the controller:
+
+```php
+namespace App\Services;
+
+use AriyaTech\DynamicUI\Models\Platform\DynamicPlatform;
+use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
+
+class PlatformService
+{
+    public function current() : DynamicPlatform
+    {
+        $settings = Setting::forCurrentTenant();
+
+        return DynamicPlatform::make($settings->platform_name ?: config('app.name'))
+            ->icon(file_url($settings->logo))
+            ->favicon(file_url($settings->favicon))
+            ->theme(
+                DynamicTheme::make($settings->brand_color)          // '#f04888'
+                    ->light($settings->brand_color_light)           // null is fine
+                    ->deep($settings->brand_color_dark)
+            );
+    }
+}
+```
+
+**Controller** — public route, and cache it; nothing here is per-user:
+
+```php
+class PlatformController extends Controller
+{
+    public function __construct(private readonly PlatformService $platform) {}
+
+    /** GET /api/platform — the frontend's `dynamicUi.platformUrl`. Public. */
+    public function __invoke()
+    {
+        return $this->jsonResponse(['platform' => $this->platform->current()])
+            ->header('Cache-Control', 'public, max-age=300');
+    }
+}
+```
+
+```php
+// routes/api.php — OUTSIDE the auth middleware.
+Route::get('platform', PlatformController::class)->name('api.platform');
+```
+
+**Leave a shade unset rather than sending an empty string.** The frontend emits a CSS
+declaration only for a shade that arrived, so an absent one falls through to the
+stylesheet's built-in palette — while `--dui-primary: ;` would resolve to `unset` and
+theme nothing. `DynamicTheme::toArray()` filters on `!== null`, so passing `null` (as
+`->light()` does above when the column is empty) omits the key correctly; passing `''`
+would not.
+
+`deep()` is the darker **shade**; `dark()` takes a whole `DynamicTheme` for dark **mode**,
+and is only needed when dark mode should differ from the light brand — the stylesheet
+already chains dark → light → fallback on its own.
+
+---
+
 ## 9. Using DynamicUI as a package in another project
 
 DynamicUI is a self-contained set of builder objects under

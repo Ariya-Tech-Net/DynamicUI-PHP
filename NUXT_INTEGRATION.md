@@ -2230,6 +2230,12 @@ Return `badge` counts on the nav items in the same payload (unread notifications
 pending orders) and the shell renders them without a third request; a group with no
 badge of its own sums its children's (§9.3).
 
+**What does NOT belong here: the platform's branding** — name, icon, favicon, colours.
+That has its own public endpoint (§11), for the mirror image of the reasons above: the
+login screen must be branded *before* a session exists, and branding is per-tenant where
+this payload is per-user. Putting it here would make it uncacheable and unavailable to
+exactly the screen that needs it first.
+
 **Frontend wiring.** The endpoint lives in runtime config as
 `dynamicUi.sessionUrl` (default `/api/profile`, env
 `NUXT_PUBLIC_DYNAMIC_UI_SESSION_URL`) — runtime config, not a module option, for the
@@ -2571,3 +2577,137 @@ if (state.value.notFound) throw createError({ statusCode: 404 })
   </DynamicPageComponent>
 </template>
 ```
+---
+
+## 11. Platform branding (`DynamicPlatform`)
+
+The platform's identity and brand — **name, icon, favicon and colours** — from one
+**public** endpoint.
+
+### 11.1 Why this is not on the session request
+
+Branding deliberately does *not* ride the session payload (§9.6), and the two reasons
+are the whole design:
+
+- **The login screen has to be branded before a session exists.** Anything gated behind
+  authentication cannot theme the page a user authenticates on.
+- **Branding is per-TENANT; the session is per-USER.** That makes this response
+  cacheable — CDN, shared, long-lived — in a way session data never is.
+
+So: unauthenticated, cacheable, and safe to call before anything else.
+
+### 11.2 The request
+
+```
+GET {platformUrl}        // frontend default: /api/platform
+```
+
+```jsonc
+{
+  "platform": {
+    "name":    "Acme Clinic",
+    "icon":    "/storage/brand/logo.png",     // app logo — splash mark + sidebar brand
+    "favicon": "/storage/brand/favicon.png",  // browser tab
+
+    "theme": {
+      "primary":      "#f04888",
+      "primaryLight": "#f472a6",
+      "primaryDark":  "#be2864",
+
+      // ONLY to diverge from the light brand — see 11.4.
+      "dark": { "primary": "#ff6aa4", "primaryLight": "#ffa0c4", "primaryDark": "#d64a80" }
+    }
+  }
+}
+```
+
+A bare object (no `platform` wrapper) is accepted too, so a host can serve this straight
+from an existing settings endpoint without re-wrapping it.
+
+**Every key is optional, and "send nothing" is a valid answer.** The frontend falls back
+on every count: the `--dui-*` hooks resolve to a built-in palette when undefined, and the
+splash and sidebar already take a name and logo as props.
+
+### 11.3 Absent is not empty
+
+This is the one thing to get right.
+
+The frontend emits a CSS declaration **only** for a shade that arrived and validated.
+That is not tidiness — `--dui-primary: ;` is *not* the same as leaving the hook
+undefined. An empty custom property makes `var()` substitute empty, the declaration
+becomes invalid at computed-value time, and the colour resolves to `unset` instead of
+falling back.
+
+So **omit the key**; do not send `""` or `null` and expect a fallback.
+
+### 11.4 How a colour becomes CSS
+
+`assets/css/_theme.css` never *sets* a `--dui-*` hook — every rule only *reads* one
+(`var(--dui-primary, 149 112 36)`). A hook defined anywhere therefore wins
+unconditionally, at any specificity, in any order, and an undefined one falls through.
+
+Each hex maps onto the **two representations** the stylesheet needs:
+
+| Sent | Becomes | Why |
+|------|---------|-----|
+| `primary` | `--dui-primary` (RGB channels, `240 72 136`) | Tailwind writes `rgb(var(--c-primary) / <alpha>)`, so `bg-primary/10` needs channels. A hex there produces no colour at all. |
+| `primary` | `--dui-svg-primary`, `--dui-color-primary` (hex) | inline SVG fills and the loading bar want a colour, not channels |
+| `primaryLight` | `--dui-primary-light` + `--dui-color-primary-light` | |
+| `primaryDark` | `--dui-primary-dark` | the stylesheet reads no hex twin for this one |
+| `dark.*` | the same hooks, `--dui-dark-*` prefixed | |
+
+**A light brand alone themes both modes.** Each `.dark` rule chains
+`--dui-dark-primary` → `--dui-primary` → the built-in fallback, so send `dark` only
+where dark mode should genuinely differ.
+
+Colours are **validated, not trusted** — `#rgb` or `#rrggbb` only. Anything else
+(`red`, `#ff`, a `javascript:` URL, an attempted `}` escape) is dropped, and drops to the
+fallback rather than emitting a broken rule. `icon` and `favicon` go through the same
+`src` rule as a schema `icon` (§6.0): absolute `http(s)`, a `data:image/…`, or a
+**root-relative** path — a protocol-relative `//host/x.png` is rejected.
+
+### 11.5 Name and icon vs the sidebar
+
+`sidebar.brandName` and `sidebar.logo` (§9.2) already exist and stay **authoritative
+where present**. One app can serve an admin panel and a customer portal that
+legitimately carry different names and logos, and that is a per-portal decision the
+sidebar payload owns.
+
+The order is: **sidebar → platform → the host's own prop.**
+
+### 11.6 PHP usage
+
+```php
+use AriyaTech\DynamicUI\Models\Platform\DynamicPlatform;
+use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
+
+return DynamicPlatform::make(config('app.name'))
+    ->icon($settings->logo_url)
+    ->favicon($settings->favicon_url)
+    ->theme(
+        DynamicTheme::make($settings->brand_color)      // #f04888
+            ->light($settings->brand_color_light)
+            ->deep($settings->brand_color_dark)
+    );
+```
+
+`deep()` is the darker SHADE; `dark()` is the dark MODE. An unset shade is omitted from
+the payload, per 11.3.
+
+### 11.7 Frontend rendering
+
+Handled by the layer — `plugins/dynamic-platform.ts` fetches `platformUrl` once, caches
+it in `useState` (so SSR's copy transfers to the client), and applies it through
+`useHead`: a `<style id="dui-theme">`, the favicon `<link rel="icon">`, and a title
+template.
+
+It is a **head injection, not `documentElement.style.setProperty` on mount**. Setting
+the properties after hydration paints the fallback palette first and repaints branded a
+tick later — a visible flash of the wrong brand on every cold load, which is the thing
+this feature exists to prevent.
+
+It **fails open**: a missing endpoint, a 500 or a malformed colour leaves the CSS
+fallbacks and the host's own props exactly as they were.
+
+For a host driving this itself, `themeCss(theme)` and `themeCssVars(theme)` are exported
+from the package and do the validation and the hex→channels conversion.

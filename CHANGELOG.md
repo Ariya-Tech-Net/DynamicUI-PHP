@@ -11,6 +11,62 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.9.0] — 2026-09-16
+
+**Minor.** Additive; nothing removed. Pairs with `@ariyatech/dynamic-ui` **1.9.0**.
+
+### Added
+
+- **Server-driven platform branding** — name, icon, favicon and brand colours, from one
+  **public** endpoint (`NUXT_INTEGRATION.md` §11). Until now branding was host CSS plus
+  hard-coded props, fixed at deploy, so one deployment could only ever be one brand.
+
+  - **Public and unauthenticated on purpose.** The login screen has to be branded
+    *before* a session exists, and branding is per-TENANT where the session (§9.6) is
+    per-USER — which also makes this response cacheable in a way session data never is.
+    §9.6 now says explicitly that branding does not ride the session request, and why.
+  - **The fallback was already there; this only had to not break it.**
+    `assets/css/_theme.css` never *sets* a `--dui-*` hook, it only reads one, so an
+    undefined hook falls through to the built-in palette. The work was therefore to emit
+    a declaration for a shade that arrived and **nothing at all** for one that did not —
+    because `--dui-primary: ;` is *not* equivalent to undefined: an empty custom
+    property makes `var()` substitute empty, the declaration goes invalid at
+    computed-value time, and the colour resolves to `unset` rather than to the fallback.
+  - **One hex per shade**, mapped to the two representations the stylesheet needs: RGB
+    channels for `--dui-primary*` (so `bg-primary/10` works — a hex there produces no
+    colour at all) and the hex itself for `--dui-svg-primary` / `--dui-color-primary*`.
+  - **A light brand themes both modes.** Each `.dark` rule chains
+    `--dui-dark-primary` → `--dui-primary` → the fallback, so `theme.dark` is only for
+    where dark mode should genuinely differ.
+  - **Validated, not trusted.** Colours must be `#rgb`/`#rrggbb` — `red`, `#ff`, a
+    `javascript:` URL and an attempted `}` CSS escape are all dropped to the fallback
+    rather than emitted. `icon`/`favicon` go through the same `src` rule as a schema
+    `icon` (§6.0), so a protocol-relative `//host/x.png` is rejected.
+  - **Precedence:** `sidebar.brandName`/`sidebar.logo` stay authoritative where present
+    — one app can serve an admin panel and a customer portal with different names — with
+    the platform values as the tenant-wide default beneath, and the host's own props
+    below that.
+
+  Backend pieces: `Models/Platform/DynamicPlatform` and `Models/Platform/DynamicTheme`
+  (fluent, `toArray()` filtered on `!== null`), and `EXAMPLES.md` §8.9 — a public
+  `PlatformController` + `PlatformService` reading the tenant's settings row, following
+  the Service/Repository rule.
+
+  - `deep()` is the darker **shade**; `dark()` takes a whole theme for dark **mode**.
+    Named apart deliberately — `dark()` for both would be the kind of ambiguity that
+    ships the wrong colour.
+  - **Leave a shade `null`, never `''`.** `toArray()` filters on `!== null`, so a null
+    column omits the key and the frontend's fallback resolves; an empty string would be
+    sent, and would theme nothing.
+
+### Tests
+
+- `tests/Serialization/DynamicPlatformTest.php` — six cases, written alongside the
+  feature rather than after it. The one that matters most: **`#000000` survives**. It is
+  an ordinary brand colour and is not falsy-safe, so a bare `array_filter()` would drop
+  it and a black-branded tenant would silently render in the built-in gold. Suite is now
+  17 tests / 45 assertions.
+
 ## [v1.8.2] — 2026-09-16
 
 **Patch.** Three serialisation bugs, and the test suite that caught them. No API change.
