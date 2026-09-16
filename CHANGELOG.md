@@ -11,6 +11,65 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [Unreleased]
+
+**Documentation only — no package code changed, so there is nothing here that needs a
+tag of its own.** Fold it into the next release.
+
+### Changed
+
+- **`NUXT_INTEGRATION.md` is back in sync with the Nuxt layer's copy — byte for byte.**
+  The two had quietly diverged: this copy carried the "`darkTailwindClasses` is
+  **derived**, not required" paragraph (which the Nuxt copy lacked) while missing the
+  note that the colour must be one the layer *safelists* — a colour added to
+  `TailwindClasses` but not to `tailwind.config.ts` generates no CSS and silently does
+  nothing. Both now appear in both. Two copies of a document titled "the one JSON
+  contract" is the failure mode the rule exists to prevent.
+
+  Syncing also brings over the sections written for `@ariyatech/dynamic-ui` **1.7.1**,
+  all of which describe things this side must answer:
+
+  - **§3.5 Inline cell editing** — previously undocumented **anywhere**, despite the
+    frontend referencing "§3.5" at a section that did not exist. Covers the
+    `editable` / `editableUrl` flags, the `{ id, column, value }` POST, and (new) the
+    **response contract**: return `{ row: { … } }` — or an API Resource's
+    `{ data: { … } }` — and the whole row re-renders, so an edit that also moved a
+    total or a status stays truthful; `{ value, display? }` updates the one cell.
+  - **§3.6 Image cells** — `display_type: "image"`, which
+    `->displayType(DynamicInputTypes::Image)` already emits. Add `->editable()` and the
+    cell uploads a replacement to the **same** `editableUrl` as `multipart/form-data`
+    with the same three fields; answer with the stored `url` (or a `row`).
+  - **§3.3.1 / §8.3** — `createUrl` alone is now enough to render a page's create
+    button, `createButtonTitle` is an optional label, and a tree's `createUrl` written
+    as an `:id` template becomes a per-node "add child" instead of a header button.
+
+### Added
+
+- **House conventions, written down as rules** (`CLAUDE.md`, and the matching contract
+  sections):
+  - **Host logic belongs in a Service or a Repository — never a controller or a model.**
+    The Model + Controller + Repository triad `EXAMPLES.md` already demonstrates is now
+    a stated rule rather than an example someone may or may not follow. It matters more
+    here than in an ordinary Laravel app: a schema builder is exactly the kind of long,
+    branching method that migrates into a controller, and once it does, the same table
+    can no longer be reused by a dynamic-page resolver (§10.5), an export, or a second
+    guard.
+  - **A table's clickable targets are `hasAction` + `linkAction`, never a URL on the
+    column** (§3.3). `has_action` is the only cell shape the frontend renders as
+    *controls* — icon, label, per-mode colour, and the `emitName` hook delete
+    confirmation rides on — and a row routinely needs four destinations, not one.
+    `TableColumn::link()` (`linkAddress`) stays what it is: a cell's own **text**
+    linking to a related entity, and the `toggle` cell's POST target.
+  - **The sidebar ships on the session request** — profile / `check-login-status`,
+    alongside the user — not a separate `/sidebar` route (new §9.6; §9.1 corrected to
+    match). The nav *is* the permission set, decided by the same check that decided the
+    user is logged in: two endpoints can disagree, and the window where they do is a
+    sidebar advertising a section the API will refuse. One round trip before first
+    paint, and a `401` takes the nav with it.
+  - **A Nuxt host uses the package's `<AppSplash>` and `<DuiSidebar>`** (new §9.7) —
+    `AppSplash` was exported but documented nowhere. Relevant to this side because both
+    read fields the backend sends (`brandName`, `home`, `logo`, `variant`).
+
 ## [v1.7.0] — 2026-09-15
 
 **Stable.** Pairs with `@ariyatech/dynamic-ui` **1.7.0** — dynamic pages are a shared

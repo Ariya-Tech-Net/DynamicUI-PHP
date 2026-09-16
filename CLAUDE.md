@@ -25,6 +25,43 @@ This is one of **two independent repos**: this `php/` backend and the Nuxt layer
   change.
 - **Never trust request-body values** — validate them; the body is JSON a client can put
   anything into (see `typeRules()` / the hex-colour rule).
+- **Put host logic in a Service or a Repository — never in a controller or a model.**
+  A controller resolves a Repository and returns; it does not build schemas, query, or
+  normalise input. The triad `EXAMPLES.md` documents is the shape to follow and the
+  shape to write examples in:
+  - **Repository** (`extends BaseRepository`) — owns this resource: the index query,
+    `getDynamicForm(?$model)`, `getDynamicShow($id)`, `table()`/`tree()`, and
+    `store/update/delete` with their input normalisation.
+  - **Service** (`App\Services\*`) — anything crossing resources or reused by more than
+    one Repository (translations, notifications, payments, uploads). A Repository calls
+    a Service; a Service never calls a controller.
+  - **Controller** — constructor-inject the Repository, validate via a FormRequest,
+    delegate, return a Resource. If a method grows past that, the logic belongs one
+    layer down.
+
+  This matters more here than in an ordinary Laravel app: a schema builder is the kind
+  of long, branching method that quietly migrates into a controller, and once it does
+  the same table can no longer be reused by a dynamic-page resolver (§10.5), an export,
+  or a second guard.
+- **A table's clickable targets are `hasAction` + `linkAction` — never a URL on the
+  column.** Declare the column with `TableColumn::actions()` (or `->hasAction()`) and
+  fill the row's cell with `ColumnAction`s: the `showAction` / `editAction` /
+  `deleteAction` helpers, and `ColumnAction::linkAction()` for anything else.
+  `has_action` is the only cell shape the frontend renders as *controls* — icon, label,
+  per-mode colour, and the `emitName` hook delete confirmation rides on — and a row
+  routinely needs four destinations, not one. `TableColumn::link()` (`linkAddress`) is a
+  different feature and still correct for what it is: it turns a cell's own TEXT into a
+  link to a related entity, and it is what a `toggle` cell POSTs to. See
+  `NUXT_INTEGRATION.md` §3.3.
+- **Return the sidebar on the session request**, alongside the user — the profile /
+  `check-login-status` endpoint — not a separate `/sidebar` route. The nav *is* the
+  permission set, decided by the same check that decided the user is logged in; two
+  endpoints can disagree, and the window where they do is a sidebar advertising a
+  section the API will refuse. It also keeps the shell to one round trip before first
+  paint, and makes a `401` take the nav with it. See `NUXT_INTEGRATION.md` §9.6.
+  - Send `brandName` / `home` / `logo` / `variant` with it: the frontend's
+    `<DuiSidebar>` and `<AppSplash>` are package components the host must not
+    reimplement (§9.7), and they read those fields directly.
 - **Publishable vs private config.** `config/dynamic-ui.php` is published into host apps;
   never bake a secret there. Baked-in secrets (e.g. the Telegram backup bot) live in
   `config/dynamic-ui-secrets.php`, which is **deliberately absent from `publishes()`** so
