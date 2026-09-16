@@ -11,6 +11,23 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.9.1] — 2026-09-16
+
+**Patch.** Docs only; no code changed. Pairs with `@ariyatech/dynamic-ui` **1.9.1**.
+
+### Changed
+
+- **§9.6 "Frontend wiring": the session endpoint is `GET /api/profile`, fixed.** The
+  frontend removed the `dynamicUi.sessionUrl` runtime-config knob that paragraph
+  described (see the Nuxt **1.9.1** entry): the session is one route on the app's own
+  API rather than a per-deploy address, and a host answering it elsewhere overrides the
+  layout instead of retargeting a config key.
+
+  **Nothing about the payload changed** — still `{ user, sidebar }` from one request,
+  for the same reason as ever: the nav *is* the permission set, so splitting it from the
+  session gives two answers that can disagree. Backends need no change.
+- **`EXAMPLES.md` §8.8** no longer names the profile route by the removed config key.
+
 ## [v1.9.0] — 2026-09-16
 
 **Minor.** Additive; nothing removed. Pairs with `@ariyatech/dynamic-ui` **1.9.0**.

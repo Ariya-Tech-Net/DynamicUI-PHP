@@ -1067,7 +1067,7 @@ class ProfileController extends Controller
 {
     public function __construct(private readonly SidebarService $sidebar) {}
 
-    /** GET /api/profile — the frontend's `dynamicUi.sessionUrl`. */
+    /** GET /api/profile — the frontend's session request (§9.6). */
     public function __invoke(Request $request)
     {
         $user = $request->user();
@@ -1081,7 +1081,7 @@ class ProfileController extends Controller
 ```
 
 The frontend reads exactly this shape — see `app/layouts/dynamic-panel.vue` in the Nuxt
-layer, which fetches `sessionUrl` once and feeds both halves to `<DuiSidebar>`:
+layer, which fetches `/api/profile` once and feeds both halves to `<DuiSidebar>`:
 
 ```jsonc
 {

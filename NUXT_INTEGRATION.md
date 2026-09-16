@@ -2236,15 +2236,16 @@ login screen must be branded *before* a session exists, and branding is per-tena
 this payload is per-user. Putting it here would make it uncacheable and unavailable to
 exactly the screen that needs it first.
 
-**Frontend wiring.** The endpoint lives in runtime config as
-`dynamicUi.sessionUrl` (default `/api/profile`, env
-`NUXT_PUBLIC_DYNAMIC_UI_SESSION_URL`) — runtime config, not a module option, for the
-same reason `pageResolveUrl` is: it is an endpoint, so it differs per deploy. Read the
-payload with `IDynamicSessionResponse`, and fetch it through the injected `http`
-adapter (`useDynamicUi()`) rather than a bare `$fetch`, so the host's auth headers and
-refresh-on-401 apply. `app/layouts/dynamic-panel.vue` is the worked example: one
-`useAsyncData` call, both halves fed to `<DuiSidebar>`, and it degrades to a built-in
-nav when the endpoint is absent so the layout still renders as an install check.
+**Frontend wiring.** `GET /api/profile`, fixed — unlike `pageResolveUrl` and
+`platformUrl` this is NOT runtime config. It is one route on the app's own API rather
+than a per-deploy address, and the layer had a knob for it that no host ever turned.
+Read the payload with `IDynamicSessionResponse`, and fetch it through the injected
+`http` adapter (`useDynamicUi()`) rather than a bare `$fetch`, so the host's auth
+headers and refresh-on-401 apply. `app/layouts/dynamic-panel.vue` is the worked
+example: one `useAsyncData` call, both halves fed to `<DuiSidebar>`, and it degrades to
+a built-in nav when the endpoint is absent so the layout still renders as an install
+check. A host that answers the session elsewhere overrides that layout — a host
+`app/layouts/dynamic-panel.vue` resolves ahead of the layer's.
 
 On the PHP side, build the nav in a **Service** gated by the same abilities the API
 uses — `EXAMPLES.md` §8.8 is the worked example — so the nav cannot advertise a section
