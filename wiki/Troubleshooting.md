@@ -39,6 +39,31 @@ If you're stuck on an old version, the workaround is
 
 ---
 
+## `WARN [dynamic-ui] N of 6 env keys are not set`
+
+Printed once when the dev server or a build starts, listing every env key the layer
+reads that nothing set, and what the app does without each one.
+
+**It is not an error.** Every one of those keys has a fallback — that is exactly why the
+warning exists: an unset key is otherwise invisible until the feature it feeds silently
+does nothing hours later ("the map is grey", "every request 404s against the Nuxt
+origin"). The list is the full set, so a key you deliberately leave off (`mapQuery` in an
+app with no maps) is reported too.
+
+A value supplied **any** way counts as set and drops out of the list: either env name
+(build-time or the derived runtime one — README §2.4 has the table), or
+`runtimeConfig.public.dynamicUi` in your own `nuxt.config.ts`. That check runs on
+`modules:done`, so a host module that writes runtime config also counts.
+
+To silence the block entirely:
+
+```ts
+// nuxt.config.ts
+dynamicUi: { envWarnings: false },
+```
+
+---
+
 ## `nuxt build` fails: `Missing "./components/form/BaseInput.vue" specifier`
 
 ```
