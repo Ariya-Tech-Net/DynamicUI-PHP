@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 follow [SemVer](https://semver.org/). Tags are **`v`-prefixed** (`v1.1.0-beta.2`).
 
 The frontend counterpart (`@ariyatech/dynamic-ui`, the Nuxt layer) versions
-independently, and its tags are **unprefixed**. The JSON contract they share is
+in **lockstep** — the same version number — and its tags are **unprefixed**. The JSON contract they share is
 [`NUXT_INTEGRATION.md`](./NUXT_INTEGRATION.md).
 
 ---
@@ -61,6 +61,10 @@ validation-rule lists (`RatingInput`, `TagsInput`, `ColorInput`, `ListInput`,
 
 ### Notes
 
+- **The two repos release in lockstep from now on.** The version NUMBERS always match;
+  only the tag PREFIX differs (`v1.8.2` here, `1.8.2` there). A change to either half
+  means a release of both, even when one has no code change. Recorded in `CLAUDE.md`
+  and the `release` skill; the earlier "versions independently" wording is gone.
 - `CLAUDE.md` now states the falsy-value rule: filter on `fn ($v) => $v !== null`, and
   where a key *should* vanish when empty, say so at the key (`$this->options ?: null`)
   so the intent is visible rather than implied.

@@ -5,7 +5,8 @@ description: Cut a release of the ariya-tech/dynamic-ui Laravel package — upda
 
 # Release the Laravel package (`ariya-tech/dynamic-ui`)
 
-This package versions **independently** of the `nuxt/` layer. `composer.json` has **no
+This package releases in **LOCKSTEP** with the `nuxt/` layer — the version NUMBERS
+always match. `composer.json` has **no
 `version` field** — the **git tag is the version**, and tags are **`v`-PREFIXED**
 (`v1.1.4`).
 
@@ -37,6 +38,14 @@ Only run this when the user explicitly asks to release.
    git push origin main
    git push origin v<version>
    ```
+
+
+## Release BOTH halves
+
+The two repos ship as a pair: whatever number this half gets, the other half gets the
+same one, with its own prefix (nuxt `1.8.2`, php `v1.8.2`). If the other half has no
+code change, still bump/tag it and open its changelog entry with "no code changed;
+version alignment" — an unexplained tag is worse than a duplicated one.
 
 ## Guardrails
 
