@@ -11,6 +11,33 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.8.1] — 2026-09-16
+
+**Patch.** A safety net for the v1.8.0 upgrade. No behaviour change, and nothing at all
+happens in production.
+
+### Added
+
+- **A debug-only warning for a table whose rows cannot reach their show page.** v1.8.0
+  stopped `generateActions()` emitting a show button, on the basis that the row's
+  primary cell links there instead (§3.3.2) — so a table that never linked its primary
+  column now has **no route to its detail page**, and the failure is silent: the rows
+  render, the buttons render, the page is just unreachable. That is a QA-weeks-later
+  bug, so the schema now says so when it is built.
+  - The signal is already in the schema: a linked primary column carries `has_action`
+    **and** a `search_key` (a real data column that happens to render as a link), while
+    a pure actions column has `has_action` and no `search_key`. "Has an actions column,
+    has no linked column" is exactly the broken shape.
+  - Gated on **`app.debug`**, deliberately *not* on `DevMode` — that is a `dev-mode`
+    request HEADER which reshapes the payload for Postman, so a warning behind it would
+    only ever reach someone who already went looking.
+  - Logs **once per table shape per process**: `table()` runs on every index request,
+    and a dynamic page can resolve several tables in one.
+  - It errs toward silence. A table whose only linked column is *relational* reads as
+    fine, because the schema cannot tell "links to its own show page" from "links to a
+    related one" — a missed hint beats a false alarm on every table that legitimately
+    has no detail page. Silence it with `withView: true`.
+
 ## [v1.8.0] — 2026-09-16
 
 **Minor — one default changes, and it removes a button.** Pairs with

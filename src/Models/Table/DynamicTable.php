@@ -208,8 +208,82 @@ class DynamicTable implements Arrayable, JsonSerializable {
         return array_map(fn (TableColumn $column) => $column->toArray(), $this->columns);
     }
 
+    /**
+     * Warn, in DEBUG ONLY, about a table no row can leave.
+     *
+     * Since v1.8.0 `ColumnAction::generateActions()` emits no show button, because the
+     * row's PRIMARY cell is meant to be the link to its detail page (§3.3.2). A table
+     * that never linked its primary column therefore has no route to the show page at
+     * all — and the failure is silent: the rows render, the buttons render, the detail
+     * page is simply unreachable. That is the kind of thing found in QA weeks later,
+     * so it is worth a log line at the moment the schema is built.
+     *
+     * The signal is in the schema: a linked primary column carries `has_action` AND a
+     * `search_key` (it is a real data column that happens to render as a link), while a
+     * pure actions column has `has_action` and no `search_key`. So "has an actions
+     * column, has no linked column" is exactly the broken shape.
+     *
+     * Gated on `app.debug`, not on {@see DevMode} — that is a `dev-mode` REQUEST HEADER
+     * which reshapes the payload for Postman, so a warning behind it would only ever
+     * appear to someone who already went looking. Never fires in production.
+     *
+     * A resource that genuinely has no detail page will trip this; pass
+     * `withView: true` or ignore it — it is a hint, not an error, and it logs once per
+     * table shape per process.
+     *
+     * It errs toward silence: a table whose only linked column is RELATIONAL (a
+     * `branch_id` pointing at the branch's page, with the row's own name left plain)
+     * reads as fine here, because the schema cannot tell "links to its own show page"
+     * from "links to a related one". A missed hint beats a false alarm on every table
+     * that legitimately has no detail page.
+     */
+    private function warnIfShowPageUnreachable(): void
+    {
+        if (!function_exists('config') || !config('app.debug'))
+        {
+            return;
+        }
+
+        $columns = collect($this->columns);
+
+        $hasActionsColumn = $columns->contains(fn (TableColumn $c) => $c->has_action && $c->search_key === null);
+        $hasLinkedColumn  = $columns->contains(fn (TableColumn $c) => $c->has_action && $c->search_key !== null);
+
+        if (!$hasActionsColumn || $hasLinkedColumn)
+        {
+            return;
+        }
+
+        // Once per distinct table shape: `table()` is called on every index request, and
+        // a dynamic page can resolve several tables in one, so an ungated log would
+        // repeat the same line all day.
+        static $warned = [];
+        $key = md5(implode('|', $columns->map(fn (TableColumn $c) => (string) $c->search_key)->all()));
+
+        if (isset($warned[$key]))
+        {
+            return;
+        }
+        $warned[$key] = true;
+
+        $names = $columns->map(fn (TableColumn $c) => $c->search_key)->filter()->take(4)->implode(', ');
+
+        if (class_exists(\Illuminate\Support\Facades\Log::class))
+        {
+            \Illuminate\Support\Facades\Log::warning(
+                '[dynamic-ui] This table has an actions column but no column linking to a show page, '
+                . 'and generateActions() no longer emits a show button (v1.8.0) — its rows may have no '
+                . 'route to their detail page. Link the primary column with ->hasAction() plus a labelled '
+                . 'ColumnAction::showAction() in the Resource (NUXT_INTEGRATION.md §3.3.2), or pass '
+                . 'withView: true. Columns: ' . $names
+            );
+        }
+    }
+
     public function toArray(): array
     {
+        $this->warnIfShowPageUnreachable();
+
         if (DevMode::isActive())
         {
             return array_map(fn (TableColumn $c) => [
