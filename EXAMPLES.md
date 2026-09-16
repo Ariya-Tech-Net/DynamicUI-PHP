@@ -154,6 +154,13 @@ TableColumn::actions('actions', 'Actions')
 Column modifiers: `->displayKey()`, `->image('photo_url')`, `->link($url)`,
 `->notSortable()`, `->notSearchable()`, `->hideFromTable()`, `->searchMethods([...])`.
 
+> **`->link()` is not how you give a row buttons.** It turns the cell's own **text**
+> into a link to a related entity — the patient name in an appointments row linking to
+> that patient — and it is also what a `toggle` cell POSTs to. A row's actions belong in
+> an **actions column** (§3.2), which is the only cell shape the frontend renders as
+> controls: icon, label, per-mode colour, and the `emitName` hook delete confirmation
+> rides on. See `NUXT_INTEGRATION.md` §3.3.
+
 ### 3.2 Index Resource (the row shape + action buttons)
 
 ```php
@@ -177,6 +184,14 @@ class IndexMemberResource extends JsonResource
             'actions'      => [
                 ColumnAction::showAction($this->id, 'member'),   // → nuxt_admin.member.show
                 ColumnAction::editAction($this->id, 'member'),   // → nuxt_admin.member.edit
+                // Anything the three helpers don't cover — `linkAction()` is the
+                // general case. Same button, you just supply the route and the look.
+                ColumnAction::linkAction(
+                    link:            route('nuxt_admin.members.card', $this->id),
+                    iconName:        LucideIcons::IdCard,
+                    label:           __('Card'),
+                    tailwindClasses: TailwindClasses::TextPrimary,
+                ),
                 ColumnAction::deleteAction($this->id, 'member', 'admin'), // emits deleteButtonClicked
             ],
         ];
@@ -959,6 +974,98 @@ node and rewrites its new siblings' positions in a transaction, and rejects (`42
 that would put a node inside its own subtree — which would detach that branch from every
 root and make the whole subtree disappear.
 
+### 8.8 Recipe — the app shell (sidebar on the session request)
+
+The sidebar gets **no endpoint of its own.** It ships on the request that establishes
+the session — the profile / `check-login-status` call the frontend already makes on
+boot — alongside the user (`NUXT_INTEGRATION.md` §9.6).
+
+Why: the nav **is** the permission set. Which sections a user may reach is decided by
+the same check that decided they are signed in at all, so two endpoints can disagree,
+and the window where they do is a sidebar advertising a section the API will refuse. It
+also costs a second waterfall before the shell can paint, and leaves a path where a
+stale nav outlives the session. A `401` takes the nav with it.
+
+**Service** — the nav is per-user logic reused by more than one caller, so it belongs
+here and not in the controller:
+
+```php
+namespace App\Services;
+
+use AriyaTech\DynamicUI\Models\Sidebar\DynamicSidebar;
+use AriyaTech\DynamicUI\Models\Sidebar\SidebarItem;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+use App\Models\User;
+
+class SidebarService
+{
+    /** The nav this user may actually reach — gated by the same abilities the API is. */
+    public function forUser(User $user) : DynamicSidebar
+    {
+        $sidebar = DynamicSidebar::make(config('app.name'), '/admin')
+            ->logo('/images/logo.png')
+            ->variant('panel')
+            ->item(
+                SidebarItem::make('/admin', __('Dashboard'), LucideIcons::LayoutDashboard)->exact()
+            );
+
+        if ($user->can('viewAny', Member::class))
+        {
+            $sidebar->item(
+                SidebarItem::make('', __('Members'), LucideIcons::Users)->children(
+                    SidebarItem::make('/admin/members', __('All members'), LucideIcons::Users),
+                    SidebarItem::make('/admin/members/create', __('New member'), LucideIcons::UserPlus),
+                )
+            );
+        }
+
+        // Badges ride along on the same payload — no third request for a count, and a
+        // group with no badge of its own sums its children's on the frontend (§9.3).
+        if ($user->can('viewAny', Order::class))
+        {
+            $sidebar->item(
+                SidebarItem::make('/admin/orders', __('Orders'), LucideIcons::ShoppingCart)
+                    ->badge(Order::pending()->count())
+            );
+        }
+
+        return $sidebar;
+    }
+}
+```
+
+**Controller** — injects, delegates, returns. No nav building in here:
+
+```php
+class ProfileController extends Controller
+{
+    public function __construct(private readonly SidebarService $sidebar) {}
+
+    /** GET /api/profile — the frontend's `dynamicUi.sessionUrl`. */
+    public function __invoke(Request $request)
+    {
+        $user = $request->user();
+
+        return $this->jsonResponse([
+            'user'    => new ProfileResource($user),
+            'sidebar' => $this->sidebar->forUser($user),
+        ]);
+    }
+}
+```
+
+The frontend reads exactly this shape — see `app/layouts/dynamic-panel.vue` in the Nuxt
+layer, which fetches `sessionUrl` once and feeds both halves to `<DuiSidebar>`:
+
+```jsonc
+{
+  "user":    { "id": 9, "name": "Dr. Sara", "email": "…", "avatar": "/storage/…" },
+  "sidebar": { "brandName": "…", "home": "/admin", "variant": "panel", "nav": [ … ] }
+}
+```
+
+A signed-out answer is a `401`, or `user: null` — either way the nav goes with it.
+
 ---
 
 ## 9. Using DynamicUI as a package in another project
@@ -995,6 +1102,8 @@ That contract is the package's public interface — keep it and the builders in 
 4. `FormRequest` → validation.
 5. `Controller` → the 9 endpoints from §2.
 6. Routes → mount the endpoints; expose `admin.*` (API) names.
+7. If the resource needs a nav entry, add it in `SidebarService` (§8.8) — gated by the
+   same ability its policy uses, so the nav can't advertise what the API refuses.
 
 ---
 

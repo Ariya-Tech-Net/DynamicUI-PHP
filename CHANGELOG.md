@@ -11,6 +11,37 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.7.2] — 2026-09-16
+
+**Documentation only — no package code changed.** Pairs with
+`@ariyatech/dynamic-ui` **1.7.2**, which is where the matching frontend wiring shipped.
+
+### Added
+
+- **`EXAMPLES.md` §8.8 — the app shell.** There was no sidebar example anywhere in this
+  repo, which is how a convention as load-bearing as "the nav ships on the session
+  request" (§9.6) ends up re-derived per project. The recipe is the full triad:
+  - a **`SidebarService`** that builds the nav **gated by the same abilities the API
+    uses** — that is the whole point of the rule, since a nav built from different
+    conditions than the policies will advertise sections the API then refuses;
+  - a `ProfileController` that injects it, delegates and returns `{ user, sidebar }`,
+    demonstrating the Service/Repository rule rather than just asserting it;
+  - badge counts riding the same payload, so a count costs no extra request.
+- **`ColumnAction::linkAction()` is now demonstrated**, not merely listed in the
+  cheat-sheet. §3.2's row gains a custom action beside the `show`/`edit`/`delete`
+  helpers, so the general case is visible at the point someone needs it.
+- **A note on what `->link()` is for** (§3.1). It sat in the modifier list with no
+  explanation, one line above the actions column — the single most likely place to
+  reach for it by mistake. It links a cell's own **text** to a related entity and is
+  the `toggle` cell's POST target; it is not how a row gets its buttons.
+- The add-a-resource checklist gains a step for the nav entry.
+
+### Changed
+
+- `NUXT_INTEGRATION.md` re-synced with the Nuxt layer's copy (§9.6 gained the frontend
+  wiring paragraph: `dynamicUi.sessionUrl`, `IDynamicSessionResponse`, and the
+  instruction to fetch through the injected adapter rather than a bare `$fetch`).
+
 ## [v1.7.1] — 2026-09-16
 
 **Documentation only — no package code changed.** Tagged so host apps can pin the

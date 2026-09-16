@@ -2139,6 +2139,20 @@ Return `badge` counts on the nav items in the same payload (unread notifications
 pending orders) and the shell renders them without a third request; a group with no
 badge of its own sums its children's (§9.3).
 
+**Frontend wiring.** The endpoint lives in runtime config as
+`dynamicUi.sessionUrl` (default `/api/profile`, env
+`NUXT_PUBLIC_DYNAMIC_UI_SESSION_URL`) — runtime config, not a module option, for the
+same reason `pageResolveUrl` is: it is an endpoint, so it differs per deploy. Read the
+payload with `IDynamicSessionResponse`, and fetch it through the injected `http`
+adapter (`useDynamicUi()`) rather than a bare `$fetch`, so the host's auth headers and
+refresh-on-401 apply. `app/layouts/dynamic-panel.vue` is the worked example: one
+`useAsyncData` call, both halves fed to `<DuiSidebar>`, and it degrades to a built-in
+nav when the endpoint is absent so the layout still renders as an install check.
+
+On the PHP side, build the nav in a **Service** gated by the same abilities the API
+uses — `EXAMPLES.md` §8.8 is the worked example — so the nav cannot advertise a section
+a policy will refuse.
+
 ### 9.7 The host shell: `<AppSplash>` + `<DuiSidebar>`
 
 Both ship with the package. **Use them rather than writing the equivalent**, in every
