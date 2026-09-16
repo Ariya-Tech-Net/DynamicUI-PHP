@@ -29,7 +29,7 @@ Only run this when the user explicitly asks to release.
      in `config/dynamic-ui-secrets.php` (absent from `publishes()`).
 
 4. **Commit.** Message `release: v<version>` with a short body. Trailer:
-   `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
+   `Co-Authored-By: Claude <model> <noreply@anthropic.com>` — name the model actually doing the work (today: `Claude Opus 5`), not a fixed version.
 
 5. **Tag `v`-PREFIXED and push.**
    ```sh

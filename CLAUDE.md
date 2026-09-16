@@ -75,4 +75,4 @@ Changelog + SemVer), commit, then tag **`v`-PREFIXED** (`v1.1.4`). Use the **`re
 skill (`.claude/skills/release/SKILL.md`) for the full checklist. Commit/tag only when
 asked.
 
-Commit trailer: `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`
+Commit trailer: `Co-Authored-By: Claude <model> <noreply@anthropic.com>` — name the model actually doing the work (today: `Claude Opus 5`), not a fixed version.
