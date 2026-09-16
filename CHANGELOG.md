@@ -11,6 +11,60 @@ independently, and its tags are **unprefixed**. The JSON contract they share is
 
 ---
 
+## [v1.8.2] — 2026-09-16
+
+**Patch.** Three serialisation bugs, and the test suite that caught them. No API change.
+
+### Fixed
+
+- **A select option valued `"0"` shipped with no value.** `SelectInputValue::toArray()`
+  used bare `array_filter()`, which drops every **falsy** value — `0`, `'0'`, `''`,
+  `false`, `[]` — not just `null`. So `new SelectInputValue('0', 'Inactive')` serialised
+  as `{"text":"Inactive"}`: the first case of every status enum, shipped without a value.
+  An option *labelled* `"0"` (a quantity, a floor, a rating) lost its `text` the same
+  way. Nothing raised; the JSON was well-formed with the data quietly missing.
+
+- **A select field lost its current value when that value was `"0"`.** Worse in kind:
+  `SelectInput::toArray()` wrapped `array_merge(parent::toArray(), …)` in the same bare
+  filter, so it re-filtered the **inherited** payload — overruling what
+  `DynamicInput::toArray()` had deliberately chosen to always emit. An edit form for a
+  row with `status = 0` therefore reopened with **nothing selected**, over a row that
+  plainly had a value. `required: false` and an empty placeholder went the same way.
+  The filter now applies to this class's own keys only; the base class decides what the
+  base class emits.
+
+- **`AllowedValuesSelectInput::toArray()`** filtered the same way. No payload it
+  realistically produces was affected — `type` is never falsy and the rest are nullable
+  — but it is one line from the same class of bug, so it now matches.
+
+Six other bare `array_filter()` calls are left alone **on purpose**: they build
+validation-rule lists (`RatingInput`, `TagsInput`, `ColorInput`, `ListInput`,
+`SelectInput`'s rule branches), where dropping an empty rule is exactly the intent.
+
+### Added
+
+- **A test suite** — `composer install && composer test`. PHPUnit 11 +
+  orchestra/testbench, in `tests/Serialization`, plus `require-dev`, `autoload-dev`,
+  `phpunit.xml` and a `test` script. The package had none; `php -l` was the only gate,
+  and lint cannot see that a key went missing.
+  - It is deliberately narrow: it asserts what each model class **emits** from
+    `toArray()`. That is the package's entire public surface — it builds JSON and
+    nothing else — and serialisation is precisely where a silent defect hides.
+  - The three fixes above were written as **failing tests first** (4 failed, 7 passed on
+    the unfixed code), so the suite is known to catch the thing it claims to.
+  - The 7 that passed are regression guards on the classes that already filtered
+    correctly — `ShowField` keeps a `0` and a `false`, `TableColumn` keeps its false
+    flags, `DynamicInput` keeps a `0` value.
+  - Testbench rather than hand-written stubs: the builders reach for `config()`,
+    `route()`, `trans()` and `collect()` throughout, and a stub that behaves *almost*
+    like the framework is worse than no test.
+
+### Notes
+
+- `CLAUDE.md` now states the falsy-value rule: filter on `fn ($v) => $v !== null`, and
+  where a key *should* vanish when empty, say so at the key (`$this->options ?: null`)
+  so the intent is visible rather than implied.
+
 ## [v1.8.1] — 2026-09-16
 
 **Patch.** A safety net for the v1.8.0 upgrade. No behaviour change, and nothing at all

@@ -44,12 +44,26 @@ class SelectInput extends DynamicInput {
         );
     }
 
+    /**
+     * The filter applies to THIS class's keys only — never to the inherited payload.
+     *
+     * It used to wrap the whole `array_merge`, so a falsy-filter ran over everything
+     * {@see DynamicInput::toArray()} had deliberately chosen to always emit. The one
+     * that mattered is `value`: a select whose stored value is `"0"` — the first case
+     * of every status enum — lost it, so the edit form reopened with nothing selected
+     * over a row that plainly had a value. `required: false` and an empty placeholder
+     * went the same way.
+     *
+     * The base class already decides what it emits; this method has no business
+     * second-guessing it.
+     */
     public function toArray(): array
     {
-        return array_filter(array_merge(parent::toArray(), [
-            'multiple'      => $this->multiple,
+        return array_merge(parent::toArray(), array_filter([
+            // Absent means "single", so there is no reason to spend a key on false.
+            'multiple'      => $this->multiple ?: null,
             'allowedValues' => $this->allowedValues,
-        ]));
+        ], fn ($v) => $v !== null));
     }
 
     // ---------------------------------------------------------------------

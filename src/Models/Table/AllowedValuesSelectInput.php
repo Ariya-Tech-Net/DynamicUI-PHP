@@ -73,13 +73,22 @@ class AllowedValuesSelectInput
         return $this;
     }
 
+    /**
+     * Filtered on `!== null` like the rest of the package's serialisers, so a falsy
+     * value can never be mistaken for an absent one.
+     *
+     * `options` is the exception and stays truthiness-filtered on purpose: a `table`
+     * select carries no option list (the constructor seeds it with `''`), and a static
+     * one with an empty list is indistinguishable from one that never set it. Emitting
+     * `"options": ""` next to a `search_url` would be noise the frontend has to ignore.
+     */
     public function toArray() : array
     {
         return array_filter([
             'type'       => $this->type,
-            'options'    => $this->options,
+            'options'    => $this->options ?: null,
             'search_url' => $this->search_url,
             'depends_on' => $this->depends_on,
-        ]);
+        ], fn ($v) => $v !== null);
     }
 }

@@ -3,7 +3,14 @@
     "description": "Data-driven admin UI toolkit — describe forms, tables and detail pages in PHP and ship them to the frontend as JSON.",
     "type": "library",
     "license": "proprietary",
-    "keywords": ["laravel", "admin", "dynamic-ui", "forms", "tables", "crud"],
+    "keywords": [
+        "laravel",
+        "admin",
+        "dynamic-ui",
+        "forms",
+        "tables",
+        "crud"
+    ],
     "require": {
         "php": "^8.2",
         "illuminate/support": "^10.0 || ^11.0 || ^12.0",
@@ -19,6 +26,11 @@
             "AriyaTech\\DynamicUI\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "AriyaTech\\DynamicUI\\Tests\\": "tests/"
+        }
+    },
     "extra": {
         "laravel": {
             "providers": [
@@ -30,5 +42,12 @@
     "prefer-stable": true,
     "config": {
         "sort-packages": true
+    },
+    "require-dev": {
+        "orchestra/testbench": "^8.0 || ^9.0 || ^10.0",
+        "phpunit/phpunit": "^10.5 || ^11.0"
+    },
+    "scripts": {
+        "test": "phpunit"
     }
 }

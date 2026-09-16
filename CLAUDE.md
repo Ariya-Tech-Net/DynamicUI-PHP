@@ -11,9 +11,20 @@ This is one of **two independent repos**: this `php/` backend and the Nuxt layer
   config, publishes `config/dynamic-ui.php`, registers the backup command and schedules
   it.
 - **`composer.json` has NO `version` field** — the git tag *is* the version.
-- There is usually **no `vendor/` installed locally**, so a full-autoload repro needs a
-  stub: `namespace Illuminate\Contracts\Support { interface Arrayable { public function toArray(); } }`
+- There is usually **no `vendor/` installed locally**, so a quick one-off repro can need
+  a stub: `namespace Illuminate\Contracts\Support { interface Arrayable { public function toArray(); } }`
   before requiring package classes. Lint with `php -l`.
+- **There IS a test suite now** — `composer install && composer test` (PHPUnit +
+  orchestra/testbench, `tests/Serialization`). It covers what `php -l` cannot: what each
+  model class actually **emits** from `toArray()`, which is this package's whole public
+  surface. Add a case there for any serialisation change.
+  - **The falsy-value rule it enforces:** filter a payload on `fn ($v) => $v !== null`,
+    never bare `array_filter()`. Bare `array_filter()` drops `0`, `'0'`, `''`, `false`
+    and `[]` too — that silently deleted the `value` of every select option valued
+    `"0"`. A key that *should* vanish when empty says so at the key
+    (`$this->options ?: null`), so the intent is visible instead of implied.
+    Bare `array_filter()` is still right when building a **validation-rule list**, where
+    dropping an empty rule is the point.
 - Form fields are fluent objects (`DynamicInput::text(...)`, `SelectInput`, `MapInput`,
   `DynamicInputContainer`). Enums are `: string`-backed (`DynamicInputTypes`,
   `FormMethods`, `ShowFieldType`).
