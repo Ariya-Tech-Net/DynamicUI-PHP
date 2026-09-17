@@ -21,6 +21,26 @@ That's it. Dark mode is covered: each dark rule chains `--dui-dark-*` → `--dui
 built-in, so those six variables apply in both modes. Add `--dui-dark-primary` (and
 friends) **only** where dark must diverge from your own light brand.
 
+## Brand from the server (`/api/platform`)
+
+The same hooks can come from the backend instead of a stylesheet — name, icon, favicon and
+colours, from one public endpoint (`NUXT_INTEGRATION.md` §11). The layer's
+`dynamic-platform` plugin fetches it and injects a `<style id="dui-theme">` through
+`useHead`, which is why the brand is in the document *before* first paint rather than
+repainting a tick after it.
+
+It is requested **once per app start, and from the browser as well as the server.** SSR
+fetches it so the first paint is branded and the value rides the page payload; the client
+then re-validates in the background at every app start, without blocking boot, and
+repaints if anything moved. That second request is what stops a cached HTML response — a
+CDN, an `swr`/`isr` route rule, a prerendered route, the back-forward cache — from pinning
+a tenant to the brand that was current when the page was *rendered*.
+
+A failed refresh keeps whatever is already on screen: nothing here blanks a working brand.
+If you would rather it never made the second request, drop your own
+`app/plugins/dynamic-platform.ts` in the host — a host plugin of the same name wins over
+the layer's.
+
 ## Do NOT override `--c-primary*` directly
 
 It looks like it should work. It doesn't, and it fails *intermittently*, which is worse.

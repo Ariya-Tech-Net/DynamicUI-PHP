@@ -11,6 +11,64 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.9.2] — 2026-09-17
+
+**Patch.** One addition, and the backend half of three frontend fixes. Pairs with
+`@ariyatech/dynamic-ui` **1.9.2**.
+
+### Added
+
+- **`TableColumn::imageCell($search_key, $display_name = null, $image_key = null)`** — a
+  column whose **cell is a picture**. Click to view it full size; chain `->editable()`
+  and clicking uploads a replacement in place, to the table's `editableUrl`, as
+  `multipart/form-data` (§3.6). It emits `display_type: "image"` with `type` left
+  `String`, so the column keeps an ordinary filter control.
+
+  It exists because the obvious spelling was the wrong one. `->image($key)` hangs a small
+  avatar **beside a text cell** — a name column with a face next to it — and leaves the
+  cell text, so `TableColumn::text('avatar')->image('avatar')->editable()` reads exactly
+  like "an editable image column" and produces a text box over the URL plus a thumbnail
+  that ignores clicks, because the upload editor dispatches on `display_type` and that
+  never changed. The two now cross-reference each other in their docblocks, §3.6 names the
+  trap outright, and `tests/Serialization/ImageColumnTest.php` pins the difference so
+  neither drifts into the other.
+
+### Changed
+
+- **§3.1.2 Row colour (`_row_color`) — written down for the first time.** A *row* of a
+  searchable table may carry a reserved `_row_color` hex and be tinted with it. The
+  frontend has rendered it since 1.1.4 and the contract never mentioned it; only the
+  show-page `TableSection::ROW_COLOR_KEY` was documented. Validated (`#rgb` / `#rrggbb`)
+  before it reaches a style attribute, as every server-supplied colour in this package is.
+
+- **§3.1 — a `toggle` may answer with the row.** The cell POSTs `{ "value": <new> }` to
+  its `linkAddress`; returning `{ "row": { … } }` now has the whole row **merged over the
+  one on screen**, exactly as an inline edit's response already was (§3.5). That is what
+  lets `_row_color` follow the switch that changed it — blocking a user re-tints their row
+  on the same request rather than at the next refetch. Returning only a `message` is still
+  valid and still moves the switch.
+
+- **§10.3 — a failed page resolve keeps its status.** Any `400`–`599` now reaches the
+  frontend's error page unchanged (`401`, `403`, `419`, `422`, `429`, `503`, …) instead of
+  being flattened to `502`. This
+  is a frontend fix with a backend consequence worth knowing: because the resolver sits
+  behind the same auth middleware as the pages it describes, answering `401` on an expired
+  session is now what makes the host redirect to sign-in. Keep answering `404` (or
+  `{"page": null}`) for "no page here" — that distinction is unchanged.
+
+- **The `Releasing` wiki page still said the two repos are "versioned independently".**
+  Lockstep replaced that on 2026-09-16 everywhere except the wiki — the one page someone
+  reads *while* releasing. Corrected in both copies, along with the push commands (branch
+  and tag as separate pushes) and the claim that neither package has a test suite.
+
+- **§11.2 — expect `/api/platform` once per app start, from the browser too.** The
+  frontend now re-validates the brand on every app start rather than trusting the SSR
+  payload, which a CDN or an `swr` route rule can serve long after it was rendered. The
+  endpoint is public and cacheable by design (§11.1), so cache it as hard as you like —
+  just do not assume exactly one request per visitor.
+
+---
+
 ## [v1.9.1] — 2026-09-16
 
 **Patch.** Docs only; no code changed. Pairs with `@ariyatech/dynamic-ui` **1.9.1**.

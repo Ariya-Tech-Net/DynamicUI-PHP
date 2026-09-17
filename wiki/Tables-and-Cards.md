@@ -40,8 +40,8 @@ TableColumn::select('status', $options)->badgeColors([...]);   // filter: dropdo
 
 ### Cell renderers (`display_type`)
 
-`string` · `link` · `badge` · `boolean` · **`toggle`** · **`rating`** · `number` ·
-`color` · `date` · `actions`
+`string` · `link` · `badge` · `boolean` · **`toggle`** · **`rating`** · **`image`** ·
+`number` · `color` · `date` · `actions`
 
 - **`rating`** — filled stars out of `max`. 3 of 5 ⇒ three gold stars, two gray. Gold, not
   your brand colour: a rating is a universal gold-star convention, and tinting it reads as
@@ -49,7 +49,19 @@ TableColumn::select('status', $options)->badgeColors([...]);   // filter: dropdo
 - **`toggle`** — the same boolean a `boolean` column shows as a Yes/No pill, but flippable.
   Given a `link()`, the cell POSTs `{ value }` there itself and persists with no host
   wiring. The flip is **optimistic and reverted on failure** — a switch left flipped after
-  a failed request tells the user their change saved when it didn't.
+  a failed request tells the user their change saved when it didn't. Answer with
+  `{ "row": { … } }` and the whole row is adopted, so anything the flip recomputed
+  server-side lands with it.
+- **`image`** — the cell *is* a picture. Click to view it full size; add `->editable()`
+  and clicking uploads a replacement to the table's `editableUrl` as multipart.
+
+  ```php
+  TableColumn::imageCell('avatar', trans('users::table.photo'))->editable()
+  ```
+
+  **Not the same as `->image($key)`**, which hangs a thumbnail *beside* a text cell and
+  leaves the cell text — a frequent source of "the image isn't editable". `imageCell()`
+  takes an optional third argument when the URL lives under a different row key.
 
 All three views (rows, cards, tree nodes) render through one component, `DynamicCell`, so a
 badge looks the same everywhere and a new `display_type` is a one-file change.
@@ -90,6 +102,31 @@ already uses to pick its control. A `select` column edits through a dropdown of 
 Selects have a value/text split worth knowing: `search_key` holds the stored **value**
 (`0`), `display_key` holds the human **text** (`"ALL"`). The cell renders text; the
 dropdown works in values; the **value** is what gets POSTed.
+
+**Answer with the row when the write changed more than the cell.** `{ "row": { … } }` (or
+an API Resource's `{ "data": { … } }`) is merged over the row on screen, so an edit that
+also moved a line total, a status or the row's own colour stays truthful without a
+refetch. `{ "value", "display"? }` updates just the one cell; a bare `{ "message" }`
+leaves the optimistic write standing.
+
+---
+
+## Row colours (`_row_color`)
+
+A **row** may carry a reserved `_row_color` hex and that row is tinted with it. It rides
+with the data, not the schema — it describes a record, not a column:
+
+```jsonc
+{ "id": 7, "name": "Nora Haddad", "active": false, "_row_color": "#FEE2E2" }
+```
+
+Only `#rgb` and `#rrggbb` reach the style attribute; anything else is dropped, because a
+row is JSON a client can put anything into and `style` is the last place to trust one.
+
+The tint is re-read from the row, so it follows a write: return the updated row from your
+`editableUrl` handler or from a toggle's own `link()` target and the colour changes with
+the switch that caused it. Return only a message and the row goes on wearing the colour of
+the state it just left, until the table refetches.
 
 ---
 

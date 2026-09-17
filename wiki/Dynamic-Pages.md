@@ -265,10 +265,17 @@ if (state.value.notFound) throw createError({ statusCode: 404, fatal: true })
 
 ### A missing page and a broken backend are not the same thing
 
-Only a **404** (or `{"page": null}`) means "no such page". A 500, a timeout or a
-malformed body raises a 502 instead. The distinction is deliberate: collapse the two
-and a backend outage looks exactly like every URL in your app having been deleted,
-which is a page you will not enjoy debugging at 2am.
+Only a **404** (or `{"page": null}`) means "no such page". Anything else that fails is
+re-raised **with the status the backend gave it** — any `400`–`599` passes straight
+through (`401`, `403`, `419`, `422`, `429`, `503`, …); only a request that produced no
+usable status at all (DNS, TLS, CORS, a timeout) becomes a `502`. The distinction is deliberate: collapse the two and a
+backend outage looks exactly like every URL in your app having been deleted, which is a
+page you will not enjoy debugging at 2am.
+
+Keeping the real status matters most for **401**. The resolver sits behind the same auth
+middleware as the pages it describes, so an expired session answers 401 — and your
+`error.vue` is what redirects to sign-in. Reported as a 502 it was indistinguishable from
+a dead server, and the user got "Bad Gateway" for having been logged out.
 
 An unrecognised `type` also counts as "no page" — a newer backend deploying before
 the frontend is an ordinary state, and a 404 is a far better answer to it than a

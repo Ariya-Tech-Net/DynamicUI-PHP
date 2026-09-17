@@ -820,9 +820,15 @@ Pass `null`, or don't call it, and the key is absent from the payload entirely.
 ### 8.2 Table columns — `TableColumn::`
 
 `text` `number` `boolean` `date` `select($k,$allowed,$label)`
-`badge($k,$label,$color)` `actions()`. Modifiers: `->displayName()`
-`->displayKey()` `->image($k)` `->link($url)` `->badgeColors($map)`
+`badge($k,$label,$color)` `toggle($k,$label,$link)` `rating($k,$label,$max)`
+`imageCell($k,$label,$imageKey)` `actions()`. Modifiers: `->displayName()`
+`->displayKey()` `->image($k)` `->link($url)` `->badgeColors($map)` `->editable()`
 `->notSortable()` `->notSearchable()` `->hideFromTable()` `->searchMethods([])`.
+
+> `imageCell($k)` makes the **cell itself** a picture (and, with `->editable()`, an
+> upload target). `->image($k)` is the other one: a thumbnail *beside* a text cell.
+> Reaching for `->image()` when you wanted the first is why an "image column" so often
+> turns out not to be editable.
 
 Cards slots (§8.6): `->cardTitle()` `->cardSubtitle()` `->cardImage()` `->cardBadge()`
 `->cardBody()` `->cardFooter()` `->hideFromCard()`.

@@ -878,7 +878,9 @@ Rendering rules:
     `toggleChanged` and the host saves it. The flip is optimistic and **reverted on
     failure**: a switch left flipped after a failed request tells the user their
     change was saved when it wasn't. `type` stays `boolean`, so it keeps its Yes/No
-    filter dropdown.
+    filter dropdown. Answer with `{ "row": { … } }` and the **whole row is adopted**,
+    exactly as an inline edit's response is (§3.5) — which is how a row's
+    `_row_color` (§3.1.2) follows the switch that changed it.
   - `linkAddress` present → wrap the cell in a link, substituting every `:field`
     token with that row's value (`:id` → the row id, `:patient_id` → the row's
     `patient_id`, …). This lets a cell link to a **related** entity's page — e.g.
@@ -953,6 +955,33 @@ Always switch the cell renderer on `display_type` (so this column renders as a
 badge) and build the filter from `type` + `allowed_values` (so it filters as a
 select). A value missing from `badge_colors` falls back to `badge`, or a neutral
 default when `badge` is absent.
+
+#### 3.1.2 Row colour (`_row_color`)
+
+A **row** — not a column — may carry a reserved `_row_color` key holding a hex string,
+and that row's background is tinted with it. Absent, or not a valid hex, and the row
+keeps the table's default surface. It is a property of the record, so it is answered
+with the rows, never declared on a column:
+
+```jsonc
+{
+  "data": [
+    { "id": 7, "name": "Nora Haddad", "active": true,  "_row_color": "#FEF3C7" },
+    { "id": 8, "name": "Omar Saleh",   "active": false }
+  ]
+}
+```
+
+- **Validated, never interpolated.** Only `#rgb` and `#rrggbb` reach the style
+  attribute; everything else is dropped. A row is JSON a client can put anything into,
+  and a `style` sink is the last place to trust it.
+- **It is re-read from the row, so it follows a write.** A cell that writes through
+  `editableUrl` (§3.5) or a toggle's own `linkAddress` adopts a `{ "row": { … } }`
+  response over the row it is in, so an endpoint that recolours the record on the same
+  request recolours it on screen. Answer with only a message and the tint keeps
+  describing the state the row has just left, until something refetches the table.
+- The same key tints a **show page's** table section, where PHP exposes it as
+  `TableSection::ROW_COLOR_KEY` and `->row($cells, $color)` (§6.2).
 
 ### 3.2 Search methods (`allowedSearchMethods`)
 
@@ -1337,7 +1366,16 @@ it editable and clicking **replaces** it, uploading in place.
 **Dispatched on `display_type`, not `type`** — the same split `toggle` and `rating`
 already use. That is deliberate: the column keeps a `string` type and therefore its
 ordinary filter control, and a backend opts in by changing one field on a column it
-already has. On the PHP side that is `->displayType(DynamicInputTypes::Image)`.
+already has. On the PHP side that is `TableColumn::imageCell('avatar', $label)`, or
+`->displayType(DynamicInputTypes::Image)` on a column you already built.
+
+> **`->image($key)` is a different feature, and mixing them up is the usual reason an
+> image "isn't editable".** `TableColumn::text('name')->image('photo_url')` hangs a
+> small avatar **beside a text cell** and leaves the cell text — so adding `->editable()`
+> to it gives a text box over the name and a thumbnail that ignores clicks, because
+> `display_type` never became `"image"`. `imageCell()` is the one that makes the cell
+> itself the picture. The two compose: `imageCell('avatar', $label, 'avatar_url')` reads
+> the URL from a different row key than the column's own.
 
 - **Which key holds the URL** — `image_key` when the column declares one (so
   `->image('avatar_url')` keeps pointing where it always did), otherwise the column's
@@ -2422,6 +2460,15 @@ treated as "no page" — a newer backend sending a type an older frontend doesn'
 is an ordinary deployment state, and a 404 is a much better answer to it than a
 blank shell.
 
+**A failed resolve is re-raised with the status the backend gave it.** Any status in
+`400`–`599` reaches the frontend's own error page unchanged — `401`, `403`, `419`, `422`,
+`429`, `503`; only a request that produced no usable status at all (DNS, TLS, CORS, a
+timeout) becomes a `502`. This matters because the resolver sits behind the same auth middleware as the
+pages it describes: an expired session answers `401`, and **the host's error handler is
+what redirects to sign-in**, exactly as it is for the session request (§9.6). Collapsing
+that into "the API is unreachable" showed "Bad Gateway" to a user who had simply been
+logged out, and left the host's `error.vue` with no way to tell the two apart.
+
 ### 10.4 Rendering checklist (dynamic page)
 
 1. Register a catch-all route **last**, so every real page outranks it.
@@ -2628,6 +2675,17 @@ from an existing settings endpoint without re-wrapping it.
 **Every key is optional, and "send nothing" is a valid answer.** The frontend falls back
 on every count: the `--dui-*` hooks resolve to a built-in palette when undefined, and the
 splash and sidebar already take a name and logo as props.
+
+**Expect it once per app start, and from the browser as well as the server.** Under SSR
+the server fetches it so the first paint is already branded, and the result travels in
+the page payload — but that payload is part of the rendered HTML, so a CDN, an `swr`/
+`isr` route rule, a prerendered route or the back-forward cache can serve a second
+visitor a brand that was current when the page was *rendered*. The client therefore
+re-requests at every app start and repaints if anything moved. It does not block boot,
+a failure keeps whatever is already on screen, and a tenant who changes their logo sees
+it on the next open rather than whenever a cache they cannot see expires. Cache the
+response as aggressively as you like — that is what §11.1 makes it safe for; just do
+not expect exactly one request per visitor.
 
 ### 11.3 Absent is not empty
 

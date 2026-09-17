@@ -1,11 +1,17 @@
 # Releasing
 
-Two repos, versioned **independently**.
+Two repos, released in **LOCKSTEP**: the version NUMBERS always match, and only the tag
+PREFIX differs.
 
 | Repo | Tag format | Must match |
 |---|---|---|
 | `dynamicui/nuxt` | `1.1.1` (**unprefixed**) | `package.json` → `version`, exactly |
 | `dynamicui/php` | `v1.1.1` (**`v`-prefixed**) | nothing — composer reads the tag |
+
+**A change to either half releases BOTH**, even when the other half has no code change:
+bump it, tag it, and open its changelog entry with "no code changed; version alignment".
+The two halves are one contract (`NUXT_INTEGRATION.md`), and a pair of version numbers
+that drift apart stops being able to say which frontend a given backend answers.
 
 There is **no build step**. Nuxt compiles the layer's sources in place, so a fix ships as a
 git tag, not a publish pipeline.
@@ -18,14 +24,22 @@ git tag, not a publish pipeline.
 # 2. add a CHANGELOG.md entry
 git commit -am "release: 1.1.1"
 git tag -a 1.1.1 -m "1.1.1"
-git push origin main --tags
+git push origin main
+git push origin 1.1.1
 
 # php
 # 1. add a CHANGELOG.md entry
+# 2. composer test
 git commit -am "release: v1.1.1"
 git tag -a v1.1.1 -m "v1.1.1"
-git push origin main --tags
+git push origin main
+git push origin v1.1.1
 ```
+
+Push the branch and the tag as **separate commands**, and verify both landed
+(`git ls-remote origin refs/heads/main refs/tags/1.1.1`). Chained with `&&`, an earlier
+command exiting non-zero has silently skipped the commit while the tag still went up —
+leaving a tag on origin pointing at code nobody else has.
 
 ## Upgrade a consumer
 
@@ -66,4 +80,6 @@ grep -rLE "from ['\"]vue['\"]" $(grep -rlE "\b(ref|computed|watch)\s*\(" core/)
 find src -name '*.php' -exec php -l {} \;
 ```
 
-And **run the app**. Neither package has a test suite; the only real gate is a browser.
+`php/` has a real suite — `composer test` (PHPUnit + testbench, `tests/Serialization`).
+`nuxt/` has no test or build step and must not gain one: it is distributed as source, and
+the only gate on that half is **running the app in a browser**.

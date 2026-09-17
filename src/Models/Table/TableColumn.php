@@ -228,6 +228,41 @@ class TableColumn implements Arrayable
         return $column;
     }
 
+    /**
+     * A PICTURE cell — the column renders as a thumbnail instead of text. Click it to
+     * view it full size; chain {@see editable()} and clicking uploads a replacement in
+     * place, to the table's {@see DynamicTable::editableUrl()} (§3.6).
+     *
+     *   TableColumn::imageCell('avatar', trans('users::table.photo'))
+     *       ->editable()
+     *       ->notSearchable()
+     *       ->notSortable()
+     *
+     * NOT the same thing as {@see image()}, and the difference has bitten people:
+     * `->image('photo_url')` hangs a small avatar BESIDE a text cell's value (a name
+     * column with a face next to it), and leaves the cell itself text — so adding
+     * `->editable()` to one of those gives you a text box over the URL and a thumbnail
+     * that does nothing when clicked. This is the one that makes the cell ITSELF the
+     * image. Pass `$image_key` when the URL lives under a different row key than the
+     * column's own.
+     *
+     * `type` stays String, so the column keeps an ordinary filter control and sorts
+     * like any other string; a URL is rarely worth either, hence the `->notSearchable()`
+     * in the example.
+     */
+    public static function imageCell(string $search_key, ?string $display_name = null, ?string $image_key = null) : self
+    {
+        $column = new self(
+            search_key: $search_key,
+            display_name: $display_name,
+            type: DynamicInputTypes::String,
+            image_key: $image_key,
+        );
+        $column->display_type = DynamicInputTypes::Image;
+
+        return $column;
+    }
+
     /** The trailing row-actions column (edit / show / delete buttons). */
     public static function actions(?string $display_key = 'actions', ?string $display_name = null) : self
     {
@@ -272,6 +307,13 @@ class TableColumn implements Arrayable
         return $this;
     }
 
+    /**
+     * Hang a small thumbnail BESIDE this cell's value, read from `$image_key` on the
+     * row — a name column with the person's face next to it.
+     *
+     * The cell stays what it was. To make the cell ITSELF a picture (and, with
+     * `->editable()`, an upload target), use {@see imageCell()} instead.
+     */
     public function image(string $image_key) : self
     {
         $this->image_key = $image_key;

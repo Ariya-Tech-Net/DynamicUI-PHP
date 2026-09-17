@@ -167,6 +167,58 @@ is a signal; `[object Object]` is noise that looks like a crash.
 
 ---
 
+## A dynamic page throws `[nuxt] instance unavailable` on a 401/403
+
+**Upgrade to ≥ 1.9.2.** Two faults stacked on the same path.
+
+The catch-all route re-raised a failed resolve from a **watcher**, and a watcher callback
+runs in a reactive flush — no component instance current, no Nuxt context on the stack.
+`showError()` and `setPageLayout()` both reach for `useNuxtApp()`, which had nothing to
+resolve against. Every Nuxt call the route makes after its top-level `await` now goes
+through `nuxtApp.runWithContext()`, including the resolve itself — so a host HTTP adapter
+that refreshes a token or reads a cookie on a 401 finds a context too.
+
+It surfaced on 401/403 rather than on a 404 because those are the statuses that reach that
+branch with the session already gone, which is also the second fault: a failed resolve was
+raised as **502** whatever the backend said. It now keeps its own status — any `400`–`599`
+passes through, and only a request that produced no usable status at all becomes a 502. Your `error.vue` can tell an expired session from a dead backend again, and
+redirect to sign-in on the first.
+
+---
+
+## A table image won't open a file picker
+
+**`->image()` is not the image cell.** `TableColumn::text('name')->image('photo_url')` hangs
+a small avatar *beside* a text cell and leaves the cell text, so `->editable()` on it gives
+you a text box over the name and a thumbnail that ignores clicks — the editor dispatches on
+`display_type`, which never became `"image"`.
+
+```php
+TableColumn::imageCell('avatar', trans('users::table.photo'))->editable()   // ✅ 1.9.2+
+TableColumn::text('avatar')->displayType(DynamicInputTypes::Image)->editable()
+```
+
+Also check the **table** carries `->editableUrl(...)`: a column's `editable` does nothing
+without somewhere to commit to.
+
+---
+
+## A toggle flips but the row keeps its old `_row_color`
+
+**Answer with the row.** The toggle POSTs to its own `linkAddress` and used to read only
+`message` off the response, so anything the server recomputed — the tint, a timestamp, a
+status — stayed as it was until the table refetched.
+
+```jsonc
+{ "message": "User blocked", "row": { "id": 7, "active": false, "_row_color": "#FEE2E2" } }
+```
+
+From **1.9.2** that row is merged over the one on screen, exactly as an inline edit's
+response already was. A response carrying only a message still works — the switch moves,
+nothing else does.
+
+---
+
 ## The emoji I saved came back mangled / the insert failed
 
 **Your column is `utf8`, not `utf8mb4`.** MySQL's "utf8" is three bytes per character and
