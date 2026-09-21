@@ -28,6 +28,8 @@ Routes). For the exhaustive API and the frontend JSON contract see:
 9. [Using DynamicUI as a package in another project](#9-using-dynamicui-as-a-package-in-another-project)
 10. [State 4 — One route for every screen](#10-state-4--one-route-for-every-screen-dynamicpage)
 11. [Two worked dynamic-page examples](#11-two-worked-dynamic-page-examples)
+12. [State 5 — A dashboard](#12-state-5--a-dashboard)
+13. [The triad, with the base classes](#13-the-triad-with-the-base-classes)
 
 ---
 
@@ -53,6 +55,27 @@ Model::table() ─────────────► DynamicTable  ──�
 Repo::getDynamicForm() ──────► DynamicForm   ──┼──► toArray() ──► JSON ──► frontend renders it
 Repo::getDynamicShow() ──────► DynamicShow   ──┘
 ```
+
+### Prefer the base classes
+
+Since v1.10.0 the three builders have base classes that absorb the part of the
+above that is identical in every resource — the create/edit ternaries, the title
+switch, the button labels (`README.md` Part 5):
+
+| Instead of | Subclass |
+|---|---|
+| `Repo::getDynamicForm(?Model)` | `ResourceForm` — implement `fields()` + `submitUrl()` |
+| `Repo::getDynamicShow($id)` | `ResourceShow` — implement `title()` + `sections()` |
+| `Model::table()`, when the shape depends on the caller | `ResourceTable` — implement `columns()` |
+
+They emit **byte-identical JSON**, so this is not a second way to describe a
+screen — it is the same description with the boilerplate factored out. The
+sections below show both: the longhand first, because it is what the value objects
+actually do, and §13 the same triad rewritten.
+
+Keep `Model::table()` for a table the model genuinely owns and that every caller
+sees the same way. Reach for the raw builders for a one-off with no create/edit
+pair — a report, a settings screen.
 
 ---
 
@@ -1600,3 +1623,404 @@ either side.
   Give them classes your frontend already ships instead.
 
 ---
+
+## 12. State 5 — A dashboard
+
+The landing screen of a panel, described the same way as everything else. A
+`DynamicDashboard` is KPI tiles plus a widget grid; the frontend has one component for
+it, so **adding a chart is a change to this file and nothing else**.
+
+The full JSON is `NUXT_INTEGRATION.md` §12.
+
+### The repository builds it
+
+Same rule as every other schema here: this belongs in a Repository, not a controller.
+A dashboard is the most tempting place to break that — it queries five tables and the
+"just put it in the controller" version looks harmless for about a week, until the
+same figures are needed by an export, a scheduled digest email, and a second guard.
+
+```php
+namespace App\Repositories;
+
+use AriyaTech\DynamicUI\enums\BadgeColor;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\enums\ShowFieldType;
+use AriyaTech\DynamicUI\Models\Dashboard\{
+    CalendarEvent, CalendarResource, CalendarWidget, ChartSeries, ChartSlice, ChartWidget,
+    DynamicDashboard, ListWidget, ListWidgetItem, StatCard, TableWidget
+};
+use AriyaTech\DynamicUI\Models\Show\ShowColumn;
+
+class DashboardRepository
+{
+    public function __construct(private readonly AppointmentStats $stats) {}
+
+    public function dashboard(): DynamicDashboard
+    {
+        $figures = $this->stats->forToday();          // a Service — it crosses resources
+
+        return DynamicDashboard::make(trans('dashboard.title'))
+            ->greeting(trans('dashboard.welcome', ['name' => auth()->user()->name]))
+            ->icon(LucideIcons::LayoutDashboard)
+            ->refreshEvery(30)
+            ->stats(
+                StatCard::make('today', trans('dashboard.today'), $figures->today)
+                    ->icon(LucideIcons::CalendarClock)
+                    ->color(BadgeColor::Blue)
+                    ->trend($figures->todayTrend)
+                    ->sparkline($figures->last7Days)
+                    ->link('/appointments'),
+
+                StatCard::make('patients', trans('dashboard.patients'), $figures->patients)
+                    ->icon(LucideIcons::Users)
+                    ->color(BadgeColor::Green)
+                    ->link('/patients'),
+
+                // A SERVER-FORMATTED value: a string is printed verbatim, so the
+                // tenant's own currency formatting survives. A number here would be
+                // re-formatted by the frontend in the viewer's locale instead.
+                StatCard::make('revenue', trans('dashboard.revenue'), $figures->revenueFormatted)
+                    ->icon(LucideIcons::Banknote)
+                    ->color(BadgeColor::Emerald),
+
+                // Zero is a perfectly ordinary tile. Do not filter it out.
+                StatCard::make('cancelled', trans('dashboard.cancelled'), $figures->cancelled)
+                    ->icon(LucideIcons::CalendarX2)
+                    ->color(BadgeColor::Red)
+                    ->link('/appointments?status=cancelled'),
+            )
+            ->widgets(
+                ChartWidget::area($figures->months)
+                    ->title(trans('dashboard.revenue_overview'))
+                    ->series(ChartSeries::make(trans('dashboard.this_year'), $figures->revenueByMonth))
+                    ->valuePrefix(config('app.currency_symbol'))
+                    ->twoThirds(),
+
+                ChartWidget::donut()
+                    ->title(trans('dashboard.by_status'))
+                    ->slices(...$figures->statusSlices())
+                    ->centerLabel(trans('navigation.appointments'))
+                    ->third(),
+
+                ListWidget::make()
+                    ->title(trans('dashboard.top_doctors'))
+                    ->items(...$figures->topDoctors())
+                    ->link('/doctors', trans('common.view_all'))
+                    ->third(),
+
+                TableWidget::make()
+                    ->title(trans('dashboard.upcoming'))
+                    ->columns([
+                        ShowColumn::make('patient', trans('dashboard.patient')),
+                        ShowColumn::make('doctor', trans('navigation.doctors')),
+                        ShowColumn::make('at', trans('dashboard.scheduled_at'), ShowFieldType::DateTime),
+                        ShowColumn::badge('status', trans('common.status'), [
+                            'confirmed' => BadgeColor::Green,
+                            'pending'   => BadgeColor::Amber,
+                        ]),
+                    ])
+                    ->rows($figures->upcomingRows())
+                    ->emptyText(trans('dashboard.nothing_upcoming'))
+                    ->link('/appointments', trans('common.view_all'))
+                    ->twoThirds(),
+
+                CalendarWidget::make($figures->weekDates)
+                    ->title(trans('dashboard.schedule_title'))
+                    ->subtitle(trans('dashboard.schedule_subtitle'))
+                    ->resources(...$figures->doctorsAsResources())
+                    ->availability(...$figures->shifts())
+                    ->events(...$figures->bookingsAsEvents()),
+            );
+    }
+}
+```
+
+### Serving it
+
+Either from a resolver, so `/dashboard` needs no frontend route at all:
+
+```php
+// config/dynamic-ui.php → pages.resolvers
+'dashboard' => fn () => DynamicPage::dashboard(
+    app(DashboardRepository::class)->dashboard(),
+)->layout('admin'),
+```
+
+…or from a controller, for a host that routes its own dashboard page:
+
+```php
+public function index(DashboardRepository $repository)
+{
+    return response()->json(['dashboard' => $repository->dashboard()]);
+}
+```
+
+### Five things worth getting right
+
+- **`StatCard::value` — number or string, and it matters.** A number is localised by
+  the frontend, which knows the viewer's locale. A string is printed verbatim, which is
+  how a currency total already formatted in the tenant's convention survives. Use
+  `->affix('$')` when you want the number formatted *and* decorated.
+- **`trend()` is signed.** The arrow and the red/green come from the sign, so `-3` and
+  `3` are two different cards. Never send an absolute value plus a direction flag.
+- **`->points()` dispatches on the chart type.** `ChartWidget::bar()->points([...])`
+  fills `series`; the same call on `donut()` fills `slices`. That is deliberate — the
+  same `label => value` data genuinely is both shapes, and a helper that picked one
+  would silently produce an empty donut.
+- **`TableWidget` is a show-page `TableSection`.** Badge columns, money columns, image
+  cells, row tints and remote sorting all work here because it is literally the same
+  payload and the same renderer. If you need filtering and paging, that is a `table`
+  dynamic page — link to it instead of embedding it.
+- **`refreshEvery()` is in SECONDS.** The frontend clamps to a floor of 5, because a
+  misread unit turns into a request storm that is very hard to attribute server-side.
+  Send it for anything an operator watches; leave it off for a report.
+
+---
+
+## 13. The triad, with the base classes
+
+§7 builds a resource longhand. This is the same resource with `ResourceForm`,
+`ResourceShow` and `ResourceTable` (`README.md` Part 5). The JSON is identical —
+what changes is that the create/edit split stops being re-derived per resource.
+
+### 13.1 The schema classes
+
+```php
+namespace Modules\Clinic\Schemas\Admin;
+
+use AriyaTech\DynamicUI\enums\FormMethods;
+use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\Models\Form\Inputs\DynamicInput;
+use AriyaTech\DynamicUI\Models\Form\Inputs\SelectInput;
+use AriyaTech\DynamicUI\Models\Show\Sections\KeyValueSection;
+use AriyaTech\DynamicUI\Models\Show\ShowAction;
+use AriyaTech\DynamicUI\Models\Show\ShowField;
+use AriyaTech\DynamicUI\Models\Table\ColumnAction;
+use AriyaTech\DynamicUI\Models\Table\TableColumn;
+use AriyaTech\DynamicUI\Schemas\{ResourceForm, ResourceShow, ResourceTable};
+use Modules\Clinic\Models\Service;
+
+final class ServiceForm extends ResourceForm
+{
+    /** @param Service|null $model */
+    protected function submitUrl(mixed $model): string
+    {
+        return $model
+            ? route('admin.services.edit', $model->id)
+            : route('admin.services.create');
+    }
+
+    protected function redirectTo(mixed $model): string|array|null
+    {
+        return '/services';
+    }
+
+    protected function createTitle(): ?string
+    {
+        return trans('clinic::service.create_service');
+    }
+
+    protected function editTitle(mixed $model): ?string
+    {
+        return trans('clinic::service.edit_service');
+    }
+
+    protected function actionLabel(mixed $model): ?string
+    {
+        return $model ? trans('clinic::service.update') : trans('clinic::service.save');
+    }
+
+    /** @param Service|null $model */
+    protected function fields(mixed $model): array
+    {
+        return [
+            DynamicInput::text('name', trans('clinic::service.name'))->value($model?->name),
+            DynamicInput::textarea('description', trans('clinic::service.description'))
+                ->required(false)->value($model?->description),
+            SelectInput::make('parent_id', trans('clinic::service.parent'))
+                ->required(false)
+                ->staticOptions($this->parentOptions($model))
+                ->value($model?->parent_id),
+            DynamicInput::number('price', trans('clinic::service.price'))->value($model?->price),
+            DynamicInput::boolean('is_active', trans('clinic::service.is_active'))
+                ->required(false)->value($model?->is_active ?? true),
+        ];
+    }
+
+    /** Still a private method on the schema class — it is presentation, not data access. */
+    private function parentOptions(?Service $model): array { /* … */ }
+}
+
+final class ServiceShow extends ResourceShow
+{
+    /** @param Service $model */
+    protected function title(mixed $model): string { return $model->name; }
+
+    protected function subtitle(mixed $model): ?string { return trans('clinic::service.service'); }
+
+    protected function icon(mixed $model): LucideIcons|string|null { return LucideIcons::Stethoscope; }
+
+    /** @param Service $model */
+    protected function actions(mixed $model): array
+    {
+        return [
+            ShowAction::link(
+                trans('common.edit'),
+                route('nuxt_admin.services.edit', $model->id),
+                LucideIcons::Pen,
+            ),
+        ];
+    }
+
+    /** @param Service $model */
+    protected function sections(mixed $model): array
+    {
+        return [
+            KeyValueSection::make(trans('clinic::service.service'), LucideIcons::Stethoscope)
+                ->add(ShowField::text(trans('clinic::service.name'), $model->name))
+                ->add(ShowField::money(trans('clinic::service.price'), $model->price))
+                ->add(ShowField::boolean(trans('clinic::service.is_active'), $model->is_active))
+                ->add(ShowField::number(trans('clinic::service.appointments_count'), $model->appointments_count)),
+        ];
+    }
+}
+
+final class ServiceTable extends ResourceTable
+{
+    // The constructor is the whole reason this is a class and not a static
+    // method: the same table has a different action set per guard.
+    public function __construct(private readonly string $guard = 'admin') {}
+
+    protected function columns(): array
+    {
+        return [
+            TableColumn::text('name', trans('clinic::service.name')),
+            TableColumn::money('price', trans('clinic::service.price')),
+            TableColumn::toggle('is_active', link: route('admin.services.toggle', ':id')),
+            TableColumn::actions('actions')->actions($this->rowActions()),
+        ];
+    }
+
+    private function rowActions(): array
+    {
+        $actions = [ColumnAction::showAction(route('nuxt_admin.services.show', ':id'))];
+
+        if ($this->guard === 'admin')
+        {
+            $actions[] = ColumnAction::editAction(route('nuxt_admin.services.edit', ':id'));
+            $actions[] = ColumnAction::deleteAction(route('admin.services.delete', ':id'));
+        }
+
+        return $actions;
+    }
+
+    protected function createUrl(): ?string
+    {
+        return $this->guard === 'admin' ? route('nuxt_admin.services.create') : null;
+    }
+
+    protected function createLabel(): ?string { return trans('clinic::service.create_service'); }
+    protected function exportUrl(): ?string   { return route('admin.services.export'); }
+    protected function editableUrl(): ?string { return route('admin.services.cell'); }
+    protected function dataUrl(): ?string     { return route('admin.services.index'); }
+    protected function dataKey(): ?string     { return 'services'; }
+    protected function enableCards(): bool    { return true; }
+}
+```
+
+### 13.2 The repository shrinks to data access
+
+Which is what it was always supposed to be. It loads the record and hands it over;
+it no longer knows what a `KeyValueSection` is.
+
+```php
+class ServiceRepository extends BaseRepository
+{
+    public function __construct()
+    {
+        parent::__construct(Service::class);
+    }
+
+    public function index($filters): LengthAwarePaginator
+    {
+        return Service::prepareDBQuery(Service::query(), $filters);
+    }
+
+    public function show(string $id): Service
+    {
+        // The eager-loads the show page needs live HERE, with the query — the
+        // schema class describes a record it is handed, it does not fetch one.
+        return Service::withCount('appointments')->findOrFail($id);
+    }
+
+    public function store($data): Service  { return Service::create($data); }
+    public function update(string $id, mixed $data): Service { /* … */ }
+    public function delete(string $id): bool { /* … */ }
+}
+```
+
+### 13.3 The controller
+
+```php
+class ServiceController extends Controller
+{
+    public function __construct(private readonly ServiceRepository $repository) {}
+
+    public function indexTableData()
+    {
+        return jsonResponse(['table_data' => (new ServiceTable)->build()]);
+    }
+
+    public function create()
+    {
+        return jsonResponse(['data' => (new ServiceForm)->build()]);
+    }
+
+    public function edit(Service $service)
+    {
+        return jsonResponse(['data' => (new ServiceForm)->build($service)]);
+    }
+
+    public function show(string $id)
+    {
+        return jsonResponse(['show' => (new ServiceShow)->build($this->repository->show($id))]);
+    }
+}
+```
+
+### 13.4 …or no controller at all
+
+The three `page()` methods make the whole resource a §10 resolver, and then the
+frontend needs no route and the backend no controller:
+
+```php
+// config/dynamic-ui.php → pages.resolvers
+'services'           => fn ()    => (new ServiceTable)->page(),
+'services/create'    => fn ()    => (new ServiceForm)->page(),
+'services/{id}/edit' => fn ($id) => (new ServiceForm)->page(Service::findOrFail($id)),
+'services/{id}/show' => fn ($id) => (new ServiceShow)->page(
+    Service::withCount('appointments')->findOrFail($id),
+),
+```
+
+Order matters: concrete paths above `{placeholder}` ones, or `services/create`
+matches `services/{id}/edit` first (§10.5).
+
+### 13.5 The FormRequest stops duplicating the form
+
+`ResourceForm::rules()` derives the rules from the inputs, so the two cannot drift:
+
+```php
+class ServiceRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        $service = $this->route('service');
+
+        // The MODE matters: a field required on create may be optional on an
+        // edit that already has a value, and the form knows which it is.
+        return (new ServiceForm)->rules($service);
+    }
+}
+```
+

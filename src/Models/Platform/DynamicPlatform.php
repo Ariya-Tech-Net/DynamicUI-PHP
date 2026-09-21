@@ -17,6 +17,7 @@ use JsonSerializable;
  *
  *   return DynamicPlatform::make(config('app.name'))
  *       ->icon($settings->logo_url)
+ *       ->iconDark($settings->logo_dark_url)       // optional; see icon()
  *       ->favicon($settings->favicon_url)
  *       ->theme(DynamicTheme::make($settings->brand_color));
  *
@@ -30,7 +31,9 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
 
     public ?string $name = null;
     public ?string $icon = null;
+    public ?string $iconDark = null;
     public ?string $favicon = null;
+    public ?string $faviconDark = null;
     public ?DynamicTheme $theme = null;
 
     public static function make(?string $name = null): self
@@ -55,10 +58,45 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * A logo for DARK mode. Optional, and only worth sending when the light one
+     * genuinely fails there.
+     *
+     * Which it routinely does, and not as a matter of taste: a wordmark exported
+     * as dark ink on transparent is invisible on a near-black sidebar, and the
+     * usual workaround — baking a white plate behind it — puts a bright rectangle
+     * in the one corner of a dark panel that should be quiet. A colour can be
+     * chained from light to dark by the stylesheet (§11.4); a raster logo cannot,
+     * which is why this is a field rather than something the frontend derives.
+     *
+     * Absent ⇒ {@see icon()} is used in both modes.
+     */
+    public function iconDark(?string $url): self
+    {
+        $this->iconDark = $url;
+
+        return $this;
+    }
+
     /** The browser-tab icon. Same URL rules as {@see icon()}. */
     public function favicon(?string $url): self
     {
         $this->favicon = $url;
+
+        return $this;
+    }
+
+    /**
+     * A favicon for a browser in dark mode — same reasoning as {@see iconDark()}.
+     *
+     * The frontend swaps it with the APP's colour scheme rather than the operating
+     * system's, because that is the one it can observe: the tab strip follows the
+     * OS, the page follows the app, and a user running a light OS with the panel in
+     * dark mode is the common case this exists for. Absent ⇒ {@see favicon()}.
+     */
+    public function faviconDark(?string $url): self
+    {
+        $this->faviconDark = $url;
 
         return $this;
     }
@@ -74,10 +112,12 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     {
         // `!== null`, never bare array_filter() — see DynamicTheme::toArray().
         return array_filter([
-            'name'    => $this->name,
-            'icon'    => $this->icon,
-            'favicon' => $this->favicon,
-            'theme'   => $this->theme?->toArray(),
+            'name'        => $this->name,
+            'icon'        => $this->icon,
+            'iconDark'    => $this->iconDark,
+            'favicon'     => $this->favicon,
+            'faviconDark' => $this->faviconDark,
+            'theme'       => $this->theme?->toArray(),
         ], fn ($v) => $v !== null);
     }
 }

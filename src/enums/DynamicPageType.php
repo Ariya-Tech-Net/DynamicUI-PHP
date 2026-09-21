@@ -24,6 +24,8 @@ enum DynamicPageType: string {
     case Cards      = 'cards';
     /** A DynamicTree hierarchy (§8). */
     case Tree       = 'tree';
+    /** A DynamicDashboard — KPI tiles plus a widget grid (§12). */
+    case Dashboard  = 'dashboard';
     /** Server-authored markup. Sanitized by the frontend before rendering. */
     case Html       = 'html';
 

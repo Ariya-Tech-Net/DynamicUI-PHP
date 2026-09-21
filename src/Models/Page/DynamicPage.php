@@ -5,6 +5,7 @@ namespace AriyaTech\DynamicUI\Models\Page;
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\DynamicPageType;
 use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\Models\Dashboard\DynamicDashboard;
 use AriyaTech\DynamicUI\Models\Form\DynamicForm;
 use AriyaTech\DynamicUI\Models\Form\TabbedForm;
 use AriyaTech\DynamicUI\Models\Show\DynamicShow;
@@ -106,6 +107,18 @@ class DynamicPage implements Arrayable, JsonSerializable {
     }
 
     /**
+     * A dashboard — KPI tiles plus a widget grid (§12).
+     *
+     * Like a form and a show page, it carries its own title, description and
+     * icon, so the page-level chrome below is redundant for it and is ignored
+     * rather than drawn a second time above the dashboard's own header.
+     */
+    public static function dashboard(DynamicDashboard $dashboard): self
+    {
+        return new self(DynamicPageType::Dashboard, $dashboard);
+    }
+
+    /**
      * An index table.
      *
      * `$dataUrl` is the resource's ordinary index endpoint — the one that answers
@@ -173,8 +186,9 @@ class DynamicPage implements Arrayable, JsonSerializable {
     }
 
     /**
-     * Server-authored markup: a terms page, a printable notice, a dashboard the
-     * backend composes itself.
+     * Server-authored markup: a terms page, a printable notice, a release note.
+     * For a dashboard use {@see dashboard()} — `html` predates it and would make
+     * the backend hand-render what §12 describes as data.
      *
      * The frontend SANITIZES this against an allowlist before rendering — scripts,
      * event handlers, `style` attributes and `javascript:` URLs do not survive. So

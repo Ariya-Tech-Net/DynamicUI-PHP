@@ -3,6 +3,10 @@
 Describe a detail page in PHP; the frontend renders the header, action buttons, tabs and
 sections generically. Same idea as forms and tables — the backend drives the UI.
 
+> **Subclass `ResourceShow`** rather than writing `getDynamicShow()` by hand (see
+> [[Schema-Classes]]) — it gives you `sections()` for the one-tab case, so you do not
+> have to invent a key and a label for a tab the user never sees as a tab.
+
 ```php
 public function getDynamicShow(Order $order): DynamicShow
 {

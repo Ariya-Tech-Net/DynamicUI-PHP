@@ -2373,14 +2373,14 @@ Nuxt. **They must match.**
 ```jsonc
 {
   "page": {
-    "type": "table",          // form | tabbed_form | show | table | cards | tree | html
+    "type": "table",          // form | tabbed_form | show | table | cards | tree | dashboard | html
     "title": "Products",      // optional — see below
     "description": "Everything in the catalogue",   // optional sub-heading
     "icon": "Package",        // optional; a Lucide name OR an image URL (§6.0 rules)
     "background": "#0f172a",  // optional backdrop (§2.16 rules)
     "layout": "admin",        // optional; which frontend layout wraps the page
 
-    "schema": { /* the §2 / §3 / §6 / §7 / §8 payload for this type */ },
+    "schema": { /* the §2 / §3 / §6 / §7 / §8 / §12 payload for this type */ },
 
     "dataUrl": "https://api…/admin/products",       // table | cards | tree only
     "dataKey": "products",                           // optional; response key holding the rows
@@ -2403,15 +2403,16 @@ has:
 | `table`       | the `DynamicTable` from `table_data` (§3)       | `dataUrl`   |
 | `cards`       | the same `DynamicTable`, opened as cards (§3.4) | `dataUrl`   |
 | `tree`        | the `DynamicTree` from `tree_data` (§8)         | `dataUrl`   |
+| `dashboard`   | the `DynamicDashboard` (§12)                    |             |
 | `html`        | — (send `html` instead)                          |             |
 
 That is what keeps **one** renderer for both entry points: a resource behaves
 identically whether the host routed to it explicitly or the server resolved it.
 
 **`title` is optional, and ignored where the schema carries its own.** A `show`, a
-`form` and a `tabbed_form` already render a heading out of their schema — sending a
-page title too would draw a second, blank header above it. Send it for `table`,
-`cards`, `tree` and `html`, which have no heading of their own.
+`form`, a `tabbed_form` and a `dashboard` already render a heading out of their schema
+— sending a page title too would draw a second, blank header above it. Send it for
+`table`, `cards`, `tree` and `html`, which have no heading of their own.
 
 **`layout` is the server's call, and has to be.** The frontend registers ONE route
 for every dynamic page, so a layout fixed there would wrap an admin table and a
@@ -2654,8 +2655,10 @@ GET {platformUrl}        // frontend default: /api/platform
 {
   "platform": {
     "name":    "Acme Clinic",
-    "icon":    "/storage/brand/logo.png",     // app logo — splash mark + sidebar brand
-    "favicon": "/storage/brand/favicon.png",  // browser tab
+    "icon":    "/storage/brand/logo.png",       // app logo — splash mark + sidebar brand
+    "iconDark":    "/storage/brand/logo-d.png", // optional; dark mode only — see 11.9
+    "favicon": "/storage/brand/favicon.png",    // browser tab
+    "faviconDark": "/storage/brand/fav-d.png",  // optional
 
     "theme": {
       "primary":      "#f04888",
@@ -2716,8 +2719,28 @@ Each hex maps onto the **two representations** the stylesheet needs:
 | `dark.*` | the same hooks, `--dui-dark-*` prefixed | |
 
 **A light brand alone themes both modes.** Each `.dark` rule chains
-`--dui-dark-primary` → `--dui-primary` → the built-in fallback, so send `dark` only
-where dark mode should genuinely differ.
+`--dui-dark-primary` → `--dui-primary` → the default tier → the built-in fallback, so
+send `dark` only where dark mode should genuinely differ.
+
+Since 1.10.0 there are **three tiers**, not two, and knowing which is which is what
+makes branding predictable:
+
+| Tier | Hooks | Set by |
+|---|---|---|
+| brand | `--dui-*` / `--dui-dark-*` | this payload, or the host's own CSS |
+| default | `--dui-default-*` / `--dui-default-dark-*` | the package's default panel theme (11.8) |
+| built-in | the literal in `var(…, x)` | `assets/css/_theme.css` |
+
+Full precedence per mode:
+
+```
+dark:   --dui-dark-*  →  --dui-*  →  --dui-default-dark-*  →  --dui-default-*  →  built-in
+light:  --dui-*       →  --dui-default-*  →  built-in
+```
+
+The dark chain deliberately puts an explicit **light** brand above the default tier's
+**dark** shade: a host that set one brand colour meant it for both modes, and a package
+default must not override a stated choice just because it happens to have a dark variant.
 
 Colours are **validated, not trusted** — `#rgb` or `#rrggbb` only. Anything else
 (`red`, `#ff`, a `javascript:` URL, an attempted `}` escape) is dropped, and drops to the
@@ -2757,8 +2780,13 @@ the payload, per 11.3.
 
 Handled by the layer — `plugins/dynamic-platform.ts` fetches `platformUrl` once, caches
 it in `useState` (so SSR's copy transfers to the client), and applies it through
-`useHead`: a `<style id="dui-theme">`, the favicon `<link rel="icon">`, and a title
-template.
+`useHead`:
+
+- `<style id="dui-theme">` — the default tier's declarations, then the payload's
+- `<link rel="icon">` **and** `<link rel="apple-touch-icon">` — the mode's favicon
+- `<meta name="theme-color">` — derived from the mode's `primary`, so the browser
+  chrome and an installed PWA's splash match the panel instead of disagreeing with it
+- a title template, `"<page> · <name>"`
 
 It is a **head injection, not `documentElement.style.setProperty` on mount**. Setting
 the properties after hydration paints the fallback palette first and repaints branded a
@@ -2768,5 +2796,529 @@ this feature exists to prevent.
 It **fails open**: a missing endpoint, a 500 or a malformed colour leaves the CSS
 fallbacks and the host's own props exactly as they were.
 
-For a host driving this itself, `themeCss(theme)` and `themeCssVars(theme)` are exported
-from the package and do the validation and the hex→channels conversion.
+For a host driving this itself, `themeCss(theme, tier?)` and `themeCssVars(theme, tier?)`
+are exported from the package and do the validation and the hex→channels conversion.
+`platformIcon()`, `platformFavicon()` and `platformThemeColor()` resolve the light/dark
+variants, and `usePlatform()` is the composable a host reads the resolved brand from:
+
+```ts
+const { name, icon, favicon, theme, themeColor } = usePlatform()
+```
+
+It **reads** the plugin's state and never re-requests — a component that fetched on its
+own would race the plugin, and a page with both a sidebar and a splash would do it twice.
+
+### 11.8 Theme presets and the default panel theme
+
+The package ships eight complete presets — `panel`, `emerald`, `blue`, `violet`, `rose`,
+`amber`, `slate`, `teal` — and each carries **both** modes' shades. That is what
+separates a preset from a tenant who picked one colour: a mid-tone brand chosen to read
+on white panels is usually too dark to read on a near-black one, and the stylesheet can
+chain a light brand into dark mode but cannot lighten it.
+
+```php
+DynamicTheme::preset('emerald');               // both modes, ready to send
+DynamicTheme::preset('emerald')->deep('#046');  // …adjusted
+DynamicTheme::presetNames();                    // for a settings-screen picker
+```
+
+An unknown name returns an **empty** theme rather than throwing — a preset name normally
+arrives from a settings row, and a typo there must not 500 the public branding endpoint.
+
+`panel` is the **default panel theme**. When a platform response carries no colours at
+all, the frontend paints it into the `--dui-default-*` tier, so a tenant who has never
+opened a branding screen still gets a coherent panel in both modes instead of the
+library's legacy gold.
+
+It is a separate **tier** precisely so it cannot outrank anyone: a host's own `brand.css`
+and a tenant's payload both win over it (see the chain in 11.4). Change it with
+`NUXT_PUBLIC_DYNAMIC_UI_DEFAULT_THEME=emerald`, or set it to `""` to paint no default
+tier and keep the legacy palette.
+
+The preset hexes are duplicated in both halves (`DynamicTheme::PRESETS` and
+`core/utils/themePresets.ts`) on purpose: a backend that offers a picker needs them to
+draw the swatches. **They must be changed in both.**
+
+### 11.9 Light and dark logos
+
+`iconDark` and `faviconDark` are optional, and only worth sending when the light asset
+genuinely fails in dark mode — which it routinely does. A wordmark exported as dark ink
+on transparent is invisible on a near-black sidebar, and the usual workaround (baking a
+white plate behind it) puts a bright rectangle in the quietest corner of the panel.
+
+They are **fields rather than something derived** because a colour can be chained from
+light to dark by the stylesheet and a raster logo cannot.
+
+The frontend swaps them with the **app's** colour scheme, not the operating system's:
+that is the one it can observe, and a light OS running the panel in dark mode is the
+common case this exists for. Both go through the same `src` rule as every other icon
+(11.4): absolute `http(s)`, a `data:image/…`, or a root-relative path.
+
+Absent ⇒ the light asset is used in both modes.
+
+### 11.10 Where the brand reaches
+
+`<DuiSidebar>` reads the platform itself when its `brand-name` / `logo` props are empty,
+so the order in 11.5 holds with no host wiring:
+
+```
+sidebar.brandName / sidebar.logo   →   platform.name / platform.icon   →   the host's prop
+```
+
+A host that needs the same brand somewhere the sidebar is not — a splash screen, a
+printable header — reads `usePlatform()` (11.7).
+
+## 12. Dashboards (`DynamicDashboard`)
+
+The one screen every panel has, and the one screen every panel used to hand-write. A
+dashboard is not a table, a form or a detail page, so until 1.10.0 it fell outside this
+contract entirely: each host built its own page, its own chart components and its own
+response shape, and none of it was reusable by the next app.
+
+A `DynamicDashboard` is the same kind of object as the rest — the backend describes it,
+one frontend component renders it, and **adding a chart is a backend change**.
+
+Every chart is drawn with plain SVG and CSS. There is **no charting dependency**, which
+is why the chart list below is closed: a backend can only ask for a shape the panel can
+actually draw, rather than naming one and having the widget silently disappear.
+
+### 12.0 The envelope
+
+Served either as a §10 dynamic page:
+
+```php
+DynamicPage::dashboard($dashboard)->layout('admin');
+```
+
+```jsonc
+{ "page": { "type": "dashboard", "layout": "admin", "schema": { /* §12.1 */ } } }
+```
+
+…or straight from a host-routed endpoint as `{ "dashboard": { … } }`.
+
+A dashboard carries its own title, greeting and icon, so a `dashboard` page **ignores**
+the page-level `title`/`description`/`icon` rather than drawing a second header over the
+dashboard's own — the same rule `form` and `show` follow.
+
+```jsonc
+{
+  "title":       "Overview",
+  "description": "Everything at a glance",
+  "greeting":    "Welcome back, Sara",
+  "icon":        "LayoutDashboard",
+  "refreshInterval": 30,          // seconds; omit or 0 for no polling
+  "dataUrl":     null,            // see 12.8
+  "stats":   [ /* 12.1 */ ],
+  "widgets": [ /* 12.2 */ ]
+}
+```
+
+`stats` and `widgets` are **always present**, even when empty — a dashboard still being
+built should render its own empty state, not look like a response the frontend failed to
+parse.
+
+### 12.1 Stat cards (`stats`)
+
+The KPI tiles across the top. Four per row on desktop, two on tablet, one on mobile.
+
+```jsonc
+{
+  "key":        "appointments_today",   // stable; the v-for key
+  "label":      "Appointments today",
+  "value":      42,
+  "icon":       "CalendarClock",        // Lucide name or an image URL (§6.0)
+  "color":      "blue",                 // a BadgeColor name; omit for the brand
+  "trend":      12.5,                   // SIGNED % vs the previous period
+  "trendLabel": "vs last month",
+  "sparkline":  [4, 6, 5, 9, 8, 12, 14],
+  "link":       "/appointments",        // makes the whole tile a link
+  "prefix":     "$",
+  "suffix":     ""
+}
+```
+
+```php
+StatCard::make('appointments_today', trans('dashboard.today'), $today)
+    ->icon(LucideIcons::CalendarClock)
+    ->color(BadgeColor::Blue)
+    ->trend(12.5, trans('dashboard.vs_last_month'))
+    ->sparkline([4, 6, 5, 9, 8, 12, 14])
+    ->link('/appointments');
+```
+
+Three things are easy to get wrong here:
+
+- **`value` may be a number or a string, and the difference matters.** A number is
+  localised by the frontend, which knows the viewer's locale. A **string** is printed
+  verbatim — that is how you ship a currency total already formatted in the tenant's
+  own convention, or `"1.2k"`. Sending a string turns the frontend's formatting off for
+  that card, which is the point; `prefix`/`suffix` are for when you want it **on** and
+  decorated.
+- **`trend` is signed.** The arrow and the red/green come from the sign, so `-3` and `3`
+  are two different cards. Do not send an absolute value with a separate direction flag —
+  that is a second source of truth that can contradict the number beside it.
+- **`color` is optional, and omitting it is better than guessing.** No colour means the
+  tile uses the **brand**, so a dashboard whose backend says nothing about colour still
+  looks like the product it is part of.
+
+### 12.2 Widgets (`widgets`)
+
+Everything below the tiles, on a **12-column** grid (6 on tablet, 1 on mobile). Every
+widget shares this frame:
+
+```jsonc
+{
+  "type":      "chart",        // chart | list | table | html | calendar
+  "title":     "Revenue",
+  "subtitle":  "Last 12 months",
+  "icon":      "TrendingUp",
+  "width":     "two_thirds",   // see below; absent ⇒ "full"
+  "link":      "/finance",     // a "view all" in the header
+  "linkLabel": "View all",
+  "meta":      {}
+}
+```
+
+`width` is normally a **fraction**: `quarter` · `third` · `half` · `two_thirds` ·
+`three_quarters` · `full`. The grid is 12 columns on desktop, 6 on tablet and 1 on
+mobile, and a fraction is the one description that survives all three.
+
+It may also be an **integer 1–12**, an explicit column count for the splits six
+fractions cannot express — a 5/7 row, or three 4s under a 12:
+
+```php
+ChartWidget::area($months)->title('Revenue')->span(5);   // "width": 5
+ChartWidget::donut()->title('By status')->span(7);
+```
+
+The renderer derives the tablet span by halving and rounding up (a 5 becomes 3, a 1
+stays 1), which is exactly the reinterpretation the fractions avoid — so prefer a
+fraction unless the count genuinely is what you mean.
+
+Out of range is **clamped** to 1–12 rather than rejected, because the failure is silent
+at the other end: the frontend maps a count to a literal Tailwind class, and a `0` or a
+`13` has no class, so the widget would fall back to full width and quietly break the row
+it was meant to share.
+
+> The helper is `span()`, not `columns()` — `TableWidget::columns()` is the table's
+> column list, and one name meaning two things across five widgets and a sixth is the
+> kind of overload only ever found by a fatal.
+
+An **unknown `type` renders nothing at all** — no card, no placeholder. A newer backend
+is a normal deployment state, and an empty frame saying "there is something here you
+cannot see" is worse than the grid reflowing. (An unknown *chart kind* does show a
+message; see 12.3.)
+
+### 12.3 `chart`
+
+Two payload shapes, picked by the kind.
+
+**Cartesian** — `line` · `area` · `bar` · `stacked_bar` · `horizontal_bar`. Shared x
+`labels`, one `data` array per series, positional against them.
+
+```jsonc
+{
+  "type": "chart", "chart": "area", "title": "Revenue", "width": "two_thirds",
+  "labels": ["Jan", "Feb", "Mar"],
+  "series": [
+    { "name": "2026", "data": [1200, 1840, 1610], "color": "#f04888" },
+    { "name": "2025", "data": [900, 1500, 1720], "dashed": true }
+  ],
+  "valuePrefix": "$", "height": 240, "showLegend": true, "showGrid": true
+}
+```
+
+**Slices** — `donut` · `pie` · `radial`. Each slice carries its own label and has no x
+position.
+
+```jsonc
+{
+  "type": "chart", "chart": "donut", "title": "By status", "width": "third",
+  "slices": [
+    { "label": "Confirmed", "value": 128, "color": "#22c55e", "link": "/appointments?status=confirmed" },
+    { "label": "Pending",   "value": 31,  "color": "#f59e0b" }
+  ],
+  "centerLabel": "Appointments"
+}
+```
+
+```php
+ChartWidget::area(['Jan', 'Feb', 'Mar'])
+    ->title(trans('dashboard.revenue'))
+    ->series(ChartSeries::make('2026', [1200, 1840, 1610])->color('#f04888'))
+    ->valuePrefix('$')
+    ->twoThirds();
+
+ChartWidget::donut()
+    ->title(trans('dashboard.by_status'))
+    ->slices(
+        ChartSlice::make(trans('status.confirmed'), 128)->color('#22c55e'),
+        ChartSlice::make(trans('status.pending'), 31)->color('#f59e0b'),
+    )
+    ->centerLabel(trans('navigation.appointments'))
+    ->third();
+
+// The single-series shorthand — it dispatches on the chart type, so the same
+// call fills `series` for a bar and `slices` for a pie.
+ChartWidget::bar()->points(['Cleaning' => 42, 'Whitening' => 31]);
+```
+
+Rules worth knowing:
+
+- **Only the half the chart reads is emitted.** A donut carrying `"series": []` would
+  read to anyone debugging as "the backend forgot the data", when the slices are right
+  there. PHP enforces this; hand-built JSON should too.
+- **`null` in `data` is a GAP, not a zero.** The line breaks across it rather than
+  interpolating through, because a line drawn straight through a missing month invents
+  data. A series with any gap also gets **no area fill** — closing the shape across a
+  gap fills under data that does not exist.
+- **A series shorter than `labels` is padded with nulls; a longer one is truncated.**
+  Both are silent: a short series is the normal state of a current-month bucket.
+- **Send raw counts to a slice chart.** Percentages are computed from the total of the
+  slices sent; pre-normalising to 100 double-counts. A **zero-value slice is kept** — it
+  draws no wedge but holds its legend row, which is how "0 cancelled" stays visible
+  instead of looking like a status the backend forgot.
+- **Colours are optional and validated** (`#rgb` / `#rrggbb` only, per §11.4). An absent
+  or invalid one falls to the shared palette, whose first two entries are the brand — so
+  a single-series chart is branded with nothing sent.
+- **The y-axis baseline is pinned to 0** unless the data goes negative. Scaling to the
+  data's own minimum is what makes 1000→1010 look like a tenfold climb.
+- An **unknown `chart`** renders "not supported by this version" inside the card. Unlike
+  an unknown widget type, the card is visibly there and missing its contents, which
+  needs explaining.
+
+### 12.4 `list`
+
+A ranked list with a bar per row — a leaderboard.
+
+```jsonc
+{
+  "type": "list", "title": "Top doctors", "width": "third",
+  "items": [
+    { "label": "Dr. Sara Ahmed", "value": 42, "color": "#3b82f6",
+      "description": "Orthodontics", "link": "/doctors/1", "icon": "/storage/avatars/1.jpg" },
+    { "label": "Dr. Omar Khalil", "value": 31, "display": "31 visits" }
+  ],
+  "max": null
+}
+```
+
+Bars are measured **against the largest value**, which makes the list about relative
+standing. `max` switches to a fixed ceiling, which makes it about progress toward a
+target. They look the same and mean different things, so the widget says which.
+
+`value` is what the bar measures; `display` is what gets printed when the two differ —
+that is how a revenue row shows `"$1,240"` while still being drawn against the other
+rows' raw numbers.
+
+### 12.5 `table`
+
+A static table — today's appointments, the latest orders.
+
+```jsonc
+{ "type": "table", "title": "Upcoming", "width": "two_thirds",
+  "section": { /* a §6.2 ShowTableSection, verbatim */ } }
+```
+
+**Not a new table dialect.** The payload under `section` is byte-for-byte the one a show
+page's table tab sends, and the frontend renders it with the very same component — so
+badge columns, money columns, image cells, row tints, actions columns and remote sorting
+all work here on day one, and cannot drift from how they behave on a show page.
+
+```php
+TableWidget::make()
+    ->title(trans('dashboard.upcoming'))
+    ->columns([
+        ShowColumn::make('patient', trans('dashboard.patient')),
+        ShowColumn::make('when', trans('dashboard.when'), ShowFieldType::DateTime),
+        ShowColumn::badge('status', trans('common.status'), ['confirmed' => BadgeColor::Green]),
+    ])
+    ->rows($upcoming)
+    ->link('/appointments', trans('common.view_all'))
+    ->twoThirds();
+```
+
+The section's own `title`/`icon` are never set — the widget frame already draws a header,
+and filling both renders the heading twice.
+
+For a table that **filters and pages**, this is the wrong widget: that is a `table`
+dynamic page (§10), and a dashboard should link to it.
+
+### 12.6 `html`
+
+```jsonc
+{ "type": "html", "title": "Notice", "width": "half",
+  "html": "<p>Clinic closed on <strong>Friday</strong>.</p>" }
+```
+
+**Sanitized** against the same allowlist as an `html` dynamic page (§10) before it
+reaches `v-html` — scripts, event handlers, `style` attributes and `javascript:` URLs do
+not survive. Do not ship anything that depends on them; it will silently not appear.
+
+### 12.7 `calendar`
+
+A week grid of **resources** against **days** — who is available when, and what is booked
+against them.
+
+```jsonc
+{
+  "type": "calendar", "title": "This week",
+  "days": ["2026-06-20", "2026-06-21", "2026-06-22"],
+  "resources": [
+    { "id": 1, "name": "Dr. Sara Ahmed", "color": "#3b82f6", "hint": "Orthodontics" }
+  ],
+  "availability": [
+    { "resourceId": 1, "dayOfWeek": 6, "startTime": "09:00", "endTime": "15:00" }
+  ],
+  "events": [
+    { "resourceId": 1, "date": "2026-06-20", "startTime": "10:30", "endTime": "11:00",
+      "title": "Mona N.", "description": "Cleaning", "status": "confirmed",
+      "statusColor": "green", "link": "/appointments/91/show" }
+  ]
+}
+```
+
+Generic on purpose. It started as a doctor-schedule grid, but nothing here is clinical: a
+resource is any bookable thing (a room, a vehicle, a staff member) and an event is
+anything with a day and a time.
+
+**Two different axes carry the two payloads, and mixing them up is the easy mistake.**
+Availability **repeats weekly** and is matched to a column by `dayOfWeek` (`0` = Sunday …
+`6` = Saturday — the numbering PHP's `date("w")` and JavaScript's `Date#getDay()` both
+use). An event is a **one-off** matched by its `date`, and an event whose date is not one
+of `days` is simply not rendered rather than pushed into a column it does not belong to.
+
+All four keys are emitted even when empty: an absent one is indistinguishable from a
+backend that forgot to send it, which is the difference between "no one is on this week"
+and a bug.
+
+Keep each resource's `color` **stable across requests** — a colour that changes between
+two polls makes the same doctor look like a different one.
+
+Overlapping events **cascade downward**, each keeping full column width, rather than
+splitting the column. At this width half a column fits about four characters, so both
+entries would become unreadable; pushed down, the second is still legible and still
+obviously at that hour.
+
+### 12.8 Live data (`refreshInterval`)
+
+`refreshInterval` is in **seconds**. The frontend re-requests on that interval, **pauses
+while the tab is hidden**, and fires once immediately when the tab regains focus — so a
+dashboard left open overnight costs nothing and is current the second it is looked at
+again, instead of showing yesterday until the next tick.
+
+Send it for anything an operator watches; leave it off for a report, where a figure that
+moves under the reader is a nuisance.
+
+A §10 dashboard re-resolves **the whole page**: the figures *are* the descriptor, so
+there is nothing else to ask for, and the title, the stat set and the widget list can all
+legitimately change between polls. `dataUrl` exists only for a host-routed dashboard whose
+data lives at its own endpoint.
+
+The frontend clamps the interval to a floor of 5 seconds — not because anyone would send
+`1` deliberately, but because a misread unit (milliseconds in a seconds field) becomes a
+request storm that is very hard to attribute from the server side.
+
+### 12.9 Rendering checklist (dashboard)
+
+1. `stats` → tiles, 4 / 2 / 1 per row. `value` string ⇒ print verbatim; number ⇒ localise.
+2. `widgets` → a 12-column grid; map `width` to a span with **literal** classes.
+3. `chart` → dispatch on `chart`; cartesian reads `labels` + `series`, slices read `slices`.
+4. `null` in a series breaks the line and suppresses the area fill.
+5. `table` → hand `section` to the §6.2 table renderer unchanged.
+6. `html` → sanitize before `v-html`.
+7. `calendar` → availability by `dayOfWeek`, events by `date`; overlaps cascade down.
+8. `refreshInterval` → poll, pause when hidden, refresh on focus.
+9. Unknown widget type ⇒ render nothing. Unknown chart kind ⇒ render a message.
+
+### 12.10 Frontend rendering
+
+`<DynamicDashboardComponent :dashboard="schema" :reload="reload" />`. A §10 `dashboard`
+page is wired for you by `DynamicPageComponent`, including `reload`.
+
+The pieces are exported individually for a host laying out its own dashboard:
+`DashboardStatCard`, `DashboardWidgetCard`, `DashboardWidgetComponent`, `DashboardList`,
+`DashboardCalendar`, `DashboardChart`, `DashboardLineChart`, `DashboardBarChart`,
+`DashboardArcChart` — plus the chart maths (`plotPoints`, `smoothPath`, `areaPath`,
+`arcSlices`, `valueBounds`, `alignSeries`, `colorAt`, `CHART_PALETTE`).
+
+---
+
+## 13. The error page (`DynamicErrorPage`)
+
+Every app in this family was writing its own 404, and every one wrote it slightly
+differently: different copy, a hard-coded brand colour, and usually no distinction
+between the four statuses that need four different things from the reader.
+
+`<DynamicErrorPage>` is that screen, themed off the `--dui-*` hooks like everything else,
+with its copy going through `t()` so a host translates it by defining keys rather than by
+forking the component.
+
+```vue
+<DynamicErrorPage
+  :status="error.statusCode"
+  :logo="icon"
+  @action="onAction" />
+```
+
+| Prop | |
+|---|---|
+| `status` | the HTTP status; anything unrecognised is treated as a generic failure |
+| `title` / `message` | override the built-in copy for this status |
+| `logo` | the platform logo, above the code (validated as an `src`) |
+| `home` | where "go home" points |
+| `allowRetry` | hide the retry button on a 5xx the host knows is fatal |
+| `details` | a stack or a request id, in a collapsed block — **only** when the host passes one |
+
+It emits one event: `action` with `"home"`, `"retry"` or `"login"`.
+
+### 13.1 What it deliberately does not do
+
+**It does not redirect, clear a cookie, or know where the host's login lives.** A 401
+renders a "sign in" button and emits `login`; the host decides what that means, because
+only the host knows which of its portals the browser is on and which cookie holds that
+portal's token. That is the same split §10 draws for a failed resolve: the package
+reports the status faithfully, the host acts on it.
+
+**It takes no layout.** A fatal error can come *from* the layout — a malformed sidebar
+payload is the classic one — and an error page that re-mounts the thing that just threw
+renders a blank screen instead of the message. It is a full-height standalone surface; a
+host that wants chrome around it wraps it itself.
+
+### 13.2 The five cases
+
+| Status | Case | Primary action |
+|---|---|---|
+| 404, 410 | not found | go home |
+| 403 | forbidden | go home |
+| 401, 419 | unauthenticated | **sign in** |
+| 502, 503, 504 | service unavailable | go home + retry |
+| anything else ≥ 500 | server error | go home + retry |
+
+**403 is not grouped with 401**, and that is the distinction most hand-written error
+pages miss: on a 401 the caller is unknown and a login form is the answer, while on a 403
+the caller is known and merely lacks a permission — so sending them to a login form they
+are already past just loops them through it.
+
+Retry is offered only on a 5xx. The same 4xx request will fail the same way.
+
+### 13.3 Copy keys
+
+All optional — each falls back to the built-in English below.
+
+| Key | Default |
+|---|---|
+| `ui.error.not_found_title` | Page not found |
+| `ui.error.not_found_message` | The page you are looking for does not exist, or it has been moved. |
+| `ui.error.forbidden_title` | You do not have access |
+| `ui.error.forbidden_message` | Your account does not have permission to view this page… |
+| `ui.error.session_expired_title` | Your session has expired |
+| `ui.error.session_expired_message` | Please sign in again to continue. |
+| `ui.error.offline_title` | Service unavailable |
+| `ui.error.offline_message` | We could not reach the server. This is usually temporary… |
+| `ui.error.generic_title` | Something went wrong |
+| `ui.error.generic_message` | An unexpected error occurred… |
+| `ui.error.go_home` | Go to the home page |
+| `ui.error.retry` | Try again |
+| `ui.error.sign_in` | Sign in |
+| `ui.error.details` | Technical details |

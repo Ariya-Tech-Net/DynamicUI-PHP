@@ -11,6 +11,151 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.10.0] — 2026-09-21
+
+**Minor.** Server-composed dashboards and a brandable dark mode. Pairs with
+`@ariyatech/dynamic-ui` **1.10.0**.
+
+### Added
+
+- **`DynamicDashboard` (§12) — describe a dashboard in PHP.** The one screen every panel
+  had to hand-write is now an ordinary schema object: KPI tiles plus a 12-column widget
+  grid, rendered by one frontend component. `DynamicPage::dashboard($dashboard)` serves
+  it from a §10 resolver, so **adding a chart is a backend change**.
+
+  ```php
+  DynamicDashboard::make(trans('dashboard.title'))
+      ->greeting(trans('dashboard.welcome', ['name' => $user->name]))
+      ->stats(
+          StatCard::make('today', trans('dashboard.today'), $today)
+              ->icon(LucideIcons::CalendarClock)->color(BadgeColor::Blue)->trend(12.5),
+      )
+      ->widgets(
+          ChartWidget::area($months)->title('Revenue')
+              ->series(ChartSeries::make('2026', $revenue))->twoThirds(),
+          ChartWidget::donut()->title('By status')->slices(...$statuses)->third(),
+      )
+      ->refreshEvery(30);
+  ```
+
+  New models under `Models/Dashboard/`: `DynamicDashboard`, `StatCard`,
+  `DashboardWidget` (abstract), `ChartWidget`, `ChartSeries`, `ChartSlice`,
+  `ListWidget`, `ListWidgetItem`, `TableWidget`, `HtmlWidget`, `CalendarWidget`,
+  `CalendarResource`, `CalendarEvent`, `AvailabilityWindow`. New enums `ChartType` and
+  `WidgetWidth`; new `DynamicPageType::Dashboard`.
+
+  Three deliberate reuses rather than new dialects. `TableWidget` wraps a
+  `Show\Sections\TableSection`, so a dashboard table sends the payload a show page's
+  table tab already sends and the frontend renders it with the same component — badge
+  columns, money cells, row tints and remote sorting all work on day one and cannot
+  drift between the two screens. `StatCard` colours reuse `BadgeColor` rather than
+  duplicating sixteen hues that could only diverge from it. `CalendarWidget` is named
+  for resources and events, not doctors and appointments, so the second use case does
+  not have to fork it.
+
+  `DashboardWidget::toArray()` is final-shaped: a subclass fills `content()` and the
+  frame merges over it — so a new widget type cannot accidentally drop its `width` and
+  land as a full-width untitled card.
+
+  The zero-value rule matters more here than anywhere else in the package, and the new
+  tests pin it: a stat of 0, a slice of 0 and Sunday's `dayOfWeek` of 0 are exactly the
+  values a bare `array_filter()` deletes, and deleting them is invisible in a payload
+  and very visible on the screen.
+
+- **`DynamicTheme::preset()` / `::PRESETS` / `::presetNames()` (§11.8).** Eight presets,
+  each carrying **both** modes' shades — which is what separates a preset from a tenant
+  who picked one colour: a mid-tone brand chosen to read on white panels is usually too
+  dark to read on a near-black one, and the stylesheet can chain a light brand into dark
+  mode but cannot lighten it.
+
+  `panel` is the frontend's default when a platform response carries no colours. An
+  unknown name returns an **empty** theme rather than throwing — a preset name normally
+  arrives from a settings row, and a typo there must not 500 the public branding
+  endpoint.
+
+  The hexes are duplicated in the frontend (`core/utils/themePresets.ts`) on purpose: a
+  settings screen that offers a picker needs them to draw the swatches. Change them in
+  both.
+
+- **`Schemas\ResourceForm` / `ResourceShow` / `ResourceTable` — base classes for the
+  three resource screens** (`README.md` Part 5).
+
+  Every `getDynamicForm(?Model $m)` in every host app opened with the same eight
+  lines: a ternary for the submit URL, a ternary for the title, a ternary for the
+  button label, the method, the redirect. Five of them were about `$m` being null and
+  none of them were about the resource — and being re-derived per resource is exactly
+  why they drifted: a form that forgot `->actionButton()`, one that POSTed an update
+  to the create route, one that set `redirectTo` on create and not on edit.
+
+  A subclass now implements `fields()` + `submitUrl()` (form), `title()` +
+  `sections()` (show), or `columns()` (table); everything else is a hook with a
+  default. The emitted JSON is byte-identical, so this is a factoring rather than a
+  second way to describe a screen.
+
+  Three decisions worth knowing. `build()` is **final** on all three — the failure
+  mode of this kind of base class is a subclass that reimplements the assembly and
+  silently stops applying a hook, so the hooks are the extension surface and the
+  assembly is not. `$model` is **`mixed`**, not `?Model`, because a form is routinely
+  built from something that is not a model (a settings array, a DTO) and nothing in
+  the base class calls a model method. And `ResourceShow` **throws** when a subclass
+  implements both `tabs()` and `sections()`, because picking a winner would make half
+  the page vanish with no signal, and the cause is almost always a half-finished
+  rename.
+
+  `ResourceTable` is not a replacement for `SearchableModel::table()`, which is still
+  right for a table a model owns. It is for the case a static method handles badly:
+  a table whose shape depends on **who is asking**, since a static method has no
+  constructor to take the guard.
+
+  Each also has `page()`, which makes a §10 resolver one line per screen.
+
+- **`Schemas\ResourcePages` — the four §10 entry points**, promoted out of the host
+  apps that had all written it. `index` / `create` / `edit` / `show`: find the record
+  or return null, build the schema, wrap it in the matching `DynamicPage`, hang the
+  title, icon and layout on it. Hand it a `ResourceTable` / `ResourceForm` /
+  `ResourceShow` and it wires itself; a host built on repository methods overrides
+  `tableSchema()` / `formSchema()` / `detailSchema()` instead.
+
+  It exists because the two details that are easy to get wrong here are the two that
+  are invisible when wrong: a missing record must return **null** (the frontend then
+  renders its own 404, where an empty show page looks like a record with no data), and
+  a `TabbedForm` must not be wrapped as a `form` — that descriptor renders a blank
+  screen, because the payload has `tabs` where the renderer wants `inputs`.
+
+  The show hook is `detailSchema()`, not `showSchema()`. Hosts already have the latter
+  with a narrower `Model` parameter, and PHP forbids narrowing a `mixed` override — so
+  reusing the name would fatal them at boot, on upgrade. Unlike the other three,
+  nothing here is `final`: a resolver entry point legitimately diverges (a tree index
+  that appends `?per_page=0`, a show needing a second query), where a schema builder
+  does not.
+
+- **`DashboardWidget::span(int)` — an explicit 1-12 column width** (§12.2), for the
+  splits the six named fractions cannot express: a 5/7 row, three 4s under a 12. The
+  fractions stay the default because they survive a breakpoint change and a count does
+  not — the frontend has to halve it for tablet.
+
+  Named `span()` and not `columns()` because `TableWidget::columns()` is already the
+  table's column list, and one name meaning "how wide is this card" on five widgets and
+  "what is in this table" on the sixth is an overload only ever discovered by a fatal.
+
+  Out of range is **clamped**, not rejected: the frontend maps a count to a literal
+  Tailwind class, so a `0` or a `13` has no class and the widget would quietly fall
+  back to full width, breaking the row it was meant to share.
+
+- **`DynamicPlatform::iconDark()` / `::faviconDark()` (§11.9).** A dark-mode logo and
+  favicon. Fields rather than something derived, because a colour can be chained from
+  light to dark by the stylesheet and a raster logo cannot — a wordmark exported as dark
+  ink on transparent is simply invisible on a near-black sidebar. Absent ⇒ the light
+  asset is used in both modes.
+
+### Changed
+
+- `DynamicPage::html()`'s docblock no longer suggests it for a dashboard. It predates
+  §12, and using it there means hand-rendering what the dashboard contract describes as
+  data.
+
+---
+
 ## [v1.9.2] — 2026-09-17
 
 **Patch.** One addition, and the backend half of three frontend fixes. Pairs with

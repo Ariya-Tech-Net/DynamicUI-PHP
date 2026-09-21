@@ -1,5 +1,10 @@
 # Tables & Cards
 
+> `Model::table()` below is right for a table the **model** owns and every caller sees
+> the same way. When the shape depends on **who is asking** — a different action set
+> per guard, a column only a super-admin sees — subclass `ResourceTable` instead (see
+> [[Schema-Classes]]): a static method has no constructor to take the guard.
+
 ## The schema
 
 ```php

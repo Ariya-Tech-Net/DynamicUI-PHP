@@ -37,6 +37,16 @@ one JSON contract, [`NUXT_INTEGRATION.md`](./NUXT_INTEGRATION.md).
   change.
 - **Never trust request-body values** — validate them; the body is JSON a client can put
   anything into (see `typeRules()` / the hex-colour rule).
+- **A resource screen subclasses `Schemas/Resource{Form,Show,Table}` — it is not
+  assembled by hand.** Those three absorb the create/edit boilerplate every host app
+  otherwise rewrites per resource (the URL ternary, the title switch, the button
+  labels), and they emit byte-identical JSON, so this is a factoring, not a second
+  dialect. `build()` is `final` on all three on purpose: the failure mode of a base
+  class like this is a subclass that reimplements the assembly and quietly stops
+  applying one hook — usually the edit `method()`, which then POSTs an update. Add a
+  HOOK, never an override point in `build()`. The raw builders stay correct for a
+  one-off with no create/edit pair, and `SearchableModel::table()` stays right for a
+  table the model genuinely owns. `README.md` Part 5.
 - **Put host logic in a Service or a Repository — never in a controller or a model.**
   A controller resolves a Repository and returns; it does not build schemas, query, or
   normalise input. The triad `EXAMPLES.md` documents is the shape to follow and the

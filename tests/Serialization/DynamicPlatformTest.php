@@ -94,4 +94,58 @@ class DynamicPlatformTest extends TestCase
         // "Send nothing" is a valid answer — the frontend falls back on every count.
         $this->assertSame([], DynamicPlatform::make()->toArray());
     }
+
+    #[Test]
+    public function a_dark_logo_is_absent_until_it_is_set(): void
+    {
+        // Absent means "use the light one in both modes", so it must not appear as
+        // an empty string — the frontend's fallback is keyed on the key missing.
+        $platform = DynamicPlatform::make()->icon('/logo.png')->toArray();
+
+        $this->assertSame('/logo.png', $platform['icon']);
+        $this->assertArrayNotHasKey('iconDark', $platform);
+        $this->assertArrayNotHasKey('faviconDark', $platform);
+    }
+
+    #[Test]
+    public function dark_variants_round_trip(): void
+    {
+        $platform = DynamicPlatform::make()
+            ->icon('/logo.png')->iconDark('/logo-dark.png')
+            ->favicon('/fav.png')->faviconDark('/fav-dark.png')
+            ->toArray();
+
+        $this->assertSame('/logo-dark.png', $platform['iconDark']);
+        $this->assertSame('/fav-dark.png', $platform['faviconDark']);
+    }
+
+    #[Test]
+    public function a_preset_carries_both_modes(): void
+    {
+        // A preset is the package asserting a PAIR that reads in both modes — that
+        // is what separates it from a tenant who picked one colour, where the
+        // stylesheet chains the light brand into dark mode on its own.
+        $theme = DynamicTheme::preset('emerald')->toArray();
+
+        $this->assertSame('#059669', $theme['primary']);
+        $this->assertSame('#34d399', $theme['dark']['primary']);
+        $this->assertSame('#6ee7b7', $theme['dark']['primaryLight']);
+    }
+
+    #[Test]
+    public function the_default_panel_preset_exists_under_that_name(): void
+    {
+        // `panel` is what the frontend paints when a platform response carries no
+        // colours at all — renaming it here silently un-brands every such tenant.
+        $this->assertContains('panel', DynamicTheme::presetNames());
+        $this->assertSame('#4f46e5', DynamicTheme::preset('panel')->primary);
+    }
+
+    #[Test]
+    public function an_unknown_preset_degrades_to_an_empty_theme(): void
+    {
+        // A preset name normally comes from a settings row; a typo there must not
+        // 500 the public branding endpoint.
+        $this->assertSame([], DynamicTheme::preset('chartreuse')->toArray());
+    }
 }

@@ -18,8 +18,29 @@
 ```
 
 That's it. Dark mode is covered: each dark rule chains `--dui-dark-*` → `--dui-*` →
-built-in, so those six variables apply in both modes. Add `--dui-dark-primary` (and
-friends) **only** where dark must diverge from your own light brand.
+the default tier → built-in, so those six variables apply in both modes. Add
+`--dui-dark-primary` (and friends) **only** where dark must diverge from your own light
+brand.
+
+### The three tiers (1.10.0)
+
+```
+dark:   --dui-dark-*  →  --dui-*  →  --dui-default-dark-*  →  --dui-default-*  →  built-in
+light:  --dui-*       →  --dui-default-*  →  built-in
+```
+
+`--dui-default-*` is where the package writes its own **default panel theme** — the
+`panel` preset, painted when the platform endpoint sends no colours, so an unbranded
+tenant still gets a coherent app instead of the legacy gold.
+
+You will never need to set it, and that is the point: it sits *below* `--dui-*`, so
+setting your brand in the block above still wins. If the package had written its default
+into `--dui-*` instead, its injected `<style>` would have tied with your stylesheet on
+specificity and beaten it on document order — and every already-branded app would have
+turned indigo on upgrade.
+
+Turn it off with `NUXT_PUBLIC_DYNAMIC_UI_DEFAULT_THEME=""`, or pick another preset by
+name (`emerald`, `blue`, `violet`, `rose`, `amber`, `slate`, `teal`).
 
 ## Brand from the server (`/api/platform`)
 
@@ -40,6 +61,18 @@ A failed refresh keeps whatever is already on screen: nothing here blanks a work
 If you would rather it never made the second request, drop your own
 `app/plugins/dynamic-platform.ts` in the host — a host plugin of the same name wins over
 the layer's.
+
+The payload also drives the **favicon** (plus `apple-touch-icon`), a `<meta
+name="theme-color">` derived from the brand, and — through `iconDark` / `faviconDark` —
+separate light and dark assets, swapped with the *app's* colour scheme rather than the
+OS's. `<DuiSidebar>` picks up `platform.icon` and `platform.name` on its own when its
+`logo` / `brand-name` props are empty; anywhere else, read them from `usePlatform()`:
+
+```ts
+const { name, icon, favicon, theme, themeColor } = usePlatform()
+```
+
+It reads the plugin's state and never re-requests.
 
 ## Do NOT override `--c-primary*` directly
 

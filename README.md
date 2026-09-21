@@ -7,13 +7,19 @@ renders it generically.
 This is the engine behind CRM-style screens where the set of fields/columns is
 data-driven.
 
-Three independent parts:
+Four independent parts:
 
 | Part       | Purpose                                             | Entry point |
 |------------|-----------------------------------------------------|-------------|
 | **Forms**  | Describe an editable form (create / edit screens)   | `DynamicForm` |
 | **Tables** | Describe a searchable/sortable list (index screens) | `SearchableModel::table()` → `DynamicTable` |
 | **Show**   | Describe a read-only detail page (tabs + sections)  | `DynamicShow` |
+| **Dashboard** | Describe the KPI tiles + widget grid of a dashboard | `DynamicDashboard` |
+
+**Start from the base classes.** `ResourceForm`, `ResourceShow` and `ResourceTable`
+(Part 5) wrap the three builders above and absorb the create/edit boilerplate every
+host app otherwise rewrites per resource; `ResourcePages` turns them into the four
+§10 resolver entry points. Use the raw value objects for one-offs.
 
 Every object serializes through `toArray()` (and `JsonSerializable`), so you can
 return them straight from a controller and Laravel emits the JSON.
@@ -39,7 +45,9 @@ app/DynamicUI/
 │   │                              #   |orderable_list|rating|tags|list|range|signature|phone|emoji|custom|hidden
 │   │                              #   + toggle (a CELL renderer only)
 │   ├── CardSlot.php               # title|subtitle|image|badge|body|footer|hidden — where a column lands on a card
-│   ├── DynamicPageType.php        # form|tabbed_form|show|table|cards|tree|html — what a resolved URL renders as
+│   ├── DynamicPageType.php        # form|tabbed_form|show|table|cards|tree|dashboard|html — what a resolved URL renders as
+│   ├── ChartType.php              # line|area|bar|stacked_bar|horizontal_bar|donut|pie|radial — a dashboard chart
+│   ├── WidgetWidth.php            # quarter|third|half|two_thirds|three_quarters|full — a widget's share of the 12-col grid
 │   ├── ShowFieldType.php          # text|number|money|boolean|date|datetime|badge|link|image|email|phone|color|tags|rating|html|map (show fields)
 │   ├── BadgeColor.php             # background/text colour pairs for badges (tables & show)
 │   ├── FormMethods.php            # Get|Post|Put|Delete
@@ -81,8 +89,22 @@ app/DynamicUI/
 │   │   ├── ShowColumn.php             # one column of a TableSection
 │   │   ├── ShowAction.php             # a button (page / list-card / table)
 │   │   └── Sections/                  # KeyValueSection · ListSection (+ ListItem) · TableSection
+│   ├── Dashboard/
+│   │   ├── DynamicDashboard.php       # the whole dashboard: stat tiles + a widget grid
+│   │   ├── StatCard.php               # one KPI tile (value, trend, sparkline, accent)
+│   │   ├── DashboardWidget.php        # abstract frame — title/subtitle/icon/width/link
+│   │   ├── ChartWidget.php            # a chart; ChartSeries (cartesian) · ChartSlice (donut/pie/radial)
+│   │   ├── ListWidget.php             # a leaderboard; ListWidgetItem = one row
+│   │   ├── TableWidget.php            # a static table — wraps a Show\Sections\TableSection verbatim
+│   │   ├── HtmlWidget.php             # server-authored markup (sanitized by the frontend)
+│   │   └── CalendarWidget.php         # resources × days; CalendarResource · AvailabilityWindow · CalendarEvent
 │   └── Page/
 │       └── DynamicPage.php            # a whole PAGE resolved from a URL — wraps any of the above (Part 4)
+├── Schemas/                       # Part 5 — the base classes to subclass per resource
+│   ├── ResourceForm.php           # create/edit form: implement fields() + submitUrl()
+│   ├── ResourceShow.php           # detail page: implement title() + sections() OR tabs()
+│   ├── ResourceTable.php          # index table: implement columns() (+ dataUrl() for §10)
+│   └── ResourcePages.php          # the four §10 entry points: index/create/edit/show
 ├── Contracts/
 │   └── PageResolver.php           # URL ⇒ DynamicPage|null; bindIf, so a host resolver wins
 ├── Http/Controllers/
@@ -1346,6 +1368,264 @@ frontend's i18n strategy. The active locale is available as `$request->query('lo
 - **Returning `null` is how you say "not found."** Do not return
   `DynamicPage::html('')` for a missing record; the frontend would render an empty
   page instead of your 404.
+
+---
+
+# Part 5 — Schema base classes (`ResourceForm`, `ResourceShow`, `ResourceTable`)
+
+Parts 1–3 describe the value objects. This part is about the *boilerplate around*
+them, which is the same in every host app and is the part that actually goes wrong.
+
+**Prefer these three classes for any resource screen.** Reach for the raw builders
+only for a one-off — a report, a settings page, something with no create/edit pair.
+
+## 5.0 What they remove
+
+Every `getDynamicForm(?Model $m)` ever written opens with the same eight lines:
+
+```php
+// before
+public function getDynamicForm(?Service $service = null): DynamicForm
+{
+    $form = DynamicForm::make(
+        submitLink: $service ? route('admin.services.edit', $service->id) : route('admin.services.create'),
+        redirectTo: '/services',
+    )
+        ->method(FormMethods::Post)
+        ->title($service ? trans('clinic::service.edit_service') : trans('clinic::service.create_service'))
+        ->actionButton($service ? trans('clinic::service.update') : trans('clinic::service.save'));
+
+    return $form
+        ->add(DynamicInput::text('name', trans('clinic::service.name'))->value($service?->name))
+        ->add(DynamicInput::number('price', trans('clinic::service.price'))->value($service?->price));
+}
+```
+
+Five of those lines are a ternary on `$service`, and the interesting content — the
+fields — is at the bottom. Written this way the create/edit split is re-derived per
+resource, which is exactly why it drifts: one form forgets `->actionButton()`, one
+posts an update to the create route, one sets `redirectTo` on create and not on edit.
+
+```php
+// after
+class ServiceForm extends ResourceForm
+{
+    protected function submitUrl(mixed $model): string
+    {
+        return $model
+            ? route('admin.services.edit', $model->id)
+            : route('admin.services.create');
+    }
+
+    protected function redirectTo(mixed $model): string|array|null { return '/services'; }
+    protected function createTitle(): ?string { return trans('clinic::service.create_service'); }
+    protected function editTitle(mixed $model): ?string { return trans('clinic::service.edit_service'); }
+    protected function actionLabel(mixed $model): ?string
+    {
+        return $model ? trans('clinic::service.update') : trans('clinic::service.save');
+    }
+
+    protected function fields(mixed $model): array
+    {
+        return [
+            DynamicInput::text('name', trans('clinic::service.name'))->value($model?->name),
+            DynamicInput::number('price', trans('clinic::service.price'))->value($model?->price),
+        ];
+    }
+}
+```
+
+Same JSON, byte for byte. What changed is that the create/edit duality is now one
+mechanism with one set of tests, and each hook is a named thing you can grep for
+across the codebase.
+
+## 5.1 `ResourceForm`
+
+Two required methods, everything else optional.
+
+| Method | Required | Default |
+|---|---|---|
+| `fields(mixed $model): array` | ✅ | — |
+| `submitUrl(mixed $model): string` | ✅ | — |
+| `redirectTo(mixed $model)` | | `null` ⇒ stay on the page |
+| `method(mixed $model): FormMethods` | | `Post` for both modes |
+| `title(mixed $model)` | | `editTitle()` or `createTitle()` |
+| `createTitle()` / `editTitle($model)` | | `null`; `editTitle` falls back to `createTitle` |
+| `actionLabel($model)` / `cancelLabel($model)` | | `null` ⇒ the frontend's own label |
+| `background($model)` | | `null` |
+| `finish(DynamicForm $form, $model)` | | returns the form unchanged |
+
+```php
+(new ServiceForm)->build();          // create mode  → DynamicForm
+(new ServiceForm)->build($service);  // edit mode
+(new ServiceForm)->page($service);   // a §10 DynamicPage
+(new ServiceForm)->rules();          // the derived FormRequest rules (1.5)
+```
+
+**`method()` defaults to POST for both modes.** That is what most of these APIs
+actually route — an edit endpoint that accepts a file has to be POST anyway — but a
+stricter API overrides one method:
+
+```php
+protected function method(mixed $model): FormMethods
+{
+    return $model ? FormMethods::Put : FormMethods::Post;
+}
+```
+
+**`rules()` takes the model too**, because build-mode changes the answer: a field
+that is required on create may be optional on an edit that already has a value.
+
+## 5.2 `ResourceShow`
+
+One required method, and then **exactly one** of `sections()` or `tabs()`.
+
+| Method | Required | Default |
+|---|---|---|
+| `title(mixed $model): string` | ✅ | — |
+| `sections($model): array` | one of | `[]` — land in a single implicit tab |
+| `tabs($model): array` | the two | `[]` — full control |
+| `subtitle($model)` / `icon($model)` | | `null` |
+| `actions($model): array` | | `[]` |
+| `background($model)` | | `null` |
+| `finish(DynamicShow $show, $model)` | | unchanged |
+
+Most detail pages are one tab of sections, and writing that longhand means inventing
+a tab key and a tab label for a tab nobody will ever see as a tab. `sections()` skips
+that — `DynamicShow::section()` puts them in an implicit `overview` tab, which the
+frontend renders with no tab bar.
+
+Implementing **both** throws a `LogicException`, loudly and at build time. Picking a
+winner silently would make half the page vanish, and the cause is almost always a
+half-finished rename.
+
+## 5.3 `ResourceTable`
+
+`SearchableModel::table()` is still right for a table a MODEL owns. `ResourceTable`
+is for the other case, which turns out to be most of them: a table whose shape
+depends on **who is asking** — a different action set per guard, a column only a
+super-admin sees, a create button gated on a permission. A static method has no
+constructor to take the guard; a class does.
+
+```php
+class ServiceTable extends ResourceTable
+{
+    public function __construct(private readonly string $guard = 'admin') {}
+
+    protected function columns(): array
+    {
+        return [
+            TableColumn::text('name'),
+            TableColumn::money('price'),
+            TableColumn::actions('actions'),
+        ];
+    }
+
+    protected function createUrl(): ?string
+    {
+        return $this->guard === 'admin' ? route('nuxt_admin.services.create') : null;
+    }
+
+    protected function dataUrl(): ?string { return route('admin.services.index'); }
+}
+```
+
+| Method | Required | Default |
+|---|---|---|
+| `columns(): array` | ✅ | — |
+| `dataUrl()` | for `page()` | `null` |
+| `dataKey()` | | `null` — the frontend finds the collection |
+| `createUrl()` / `createLabel()` | | `null` ⇒ no create button |
+| `exportUrl()` / `editableUrl()` | | `null` |
+| `defaultSort()` | | `null`; `['created_at', 'desc']` |
+| `perPage()` | | `null` |
+| `enableCards()` | | `false` |
+| `finish(DynamicTable $table)` | | unchanged |
+
+`page()` throws when `dataUrl()` is unimplemented, rather than emitting a descriptor
+with a null rows endpoint — that renders an empty table and no error, which is a long
+way to debug from.
+
+## 5.4 `ResourcePages`
+
+The other three describe a screen. This one answers a **URL** — it is what
+`config/dynamic-ui.php → pages.resolvers` points at, and it turns a schema into a
+`DynamicPage` with the right title, icon and layout on it.
+
+```php
+class ServicePages extends ResourcePages
+{
+    protected function title(): string { return trans('clinic::service.services'); }
+    protected function icon(): LucideIcons|string|null { return LucideIcons::Stethoscope; }
+
+    protected function resourceTable(): ?ResourceTable { return new ServiceTable; }
+    protected function resourceForm(): ?ResourceForm   { return new ServiceForm; }
+    protected function resourceShow(): ?ResourceShow   { return new ServiceShow; }
+
+    protected function find(string $id): mixed { return Service::find($id); }
+}
+```
+
+```php
+'services'           => [ServicePages::class, 'index'],
+'services/create'    => [ServicePages::class, 'create'],
+'services/{id}/edit' => [ServicePages::class, 'edit'],
+'services/{id}/show' => [ServicePages::class, 'show'],
+```
+
+| Method | Required | Default |
+|---|---|---|
+| `title(): string` | ✅ | — |
+| `resourceTable()` / `resourceForm()` / `resourceShow()` | | `null` |
+| `tableSchema()` / `formSchema($model)` / `detailSchema($model)` | | built from the three above |
+| `find(string $id)` | for `edit`/`show` | `null` ⇒ 404 |
+| `icon()` / `layout()` / `dataUrl()` / `dataKey()` / `asCards()` | | `null` / `false` |
+
+**Every host had written this.** The four methods are the same four everywhere, and
+the two details that are easy to get wrong are the two that are invisible when wrong:
+
+- **A missing record must return `null`**, which the frontend renders as its own 404.
+  An empty show page looks like a record that exists and has no data.
+- **A `TabbedForm` must not be wrapped as a `form`.** That descriptor renders a blank
+  screen, because the payload has `tabs` where the renderer wants `inputs`.
+
+Two naming notes. The show hook is `detailSchema()`, not `showSchema()`: it returns the
+schema where `show()` returns the page, and `showSchema(Model $record)` is a name hosts
+already have with a *narrower* parameter type — which PHP forbids as an override of
+`mixed`, so reusing it would fatal every such host at boot.
+
+And unlike the other three, **nothing here is final**. A resolver entry point
+legitimately diverges — a tree index that appends `?per_page=0`, a show that needs a
+second query, a create only one role can reach. There is one right way to assemble a
+form; there is no equivalent claim about answering a URL.
+
+## 5.5 They compose into a resolver
+
+The three `page()` methods are what make a §10 resolver a one-liner per screen:
+
+```php
+// config/dynamic-ui.php → pages.resolvers
+'services'            => fn ()    => (new ServiceTable)->page(),
+'services/create'     => fn ()    => (new ServiceForm)->page(),
+'services/{id}/edit'  => fn ($id) => (new ServiceForm)->page(Service::findOrFail($id)),
+'services/{id}/show'  => fn ($id) => (new ServiceShow)->page(Service::findOrFail($id)),
+```
+
+Four lines, and the whole resource is routable with no frontend change at all.
+
+## 5.6 What is deliberately NOT in them
+
+- **No queries.** A schema class describes a screen; it does not fetch the record.
+  The Repository loads the model and hands it in. Keeping the two apart is what lets
+  the same `ServiceShow` render a model loaded with different eager-loads by
+  different callers.
+- **No `Model` type hint.** `$model` is `mixed`, because a form is routinely built
+  from something that is not a model — a settings array, a DTO, a request in
+  progress — and nothing in the base class calls a model method. Narrow it in your
+  subclass's docblock.
+- **No override of `build()`.** It is `final`. The hooks are the extension surface;
+  a subclass that reimplements the assembly is how one of them silently stops being
+  applied.
 
 ---
 

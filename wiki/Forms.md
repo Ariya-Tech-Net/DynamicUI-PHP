@@ -3,6 +3,12 @@
 A form is a `DynamicForm` of inputs. Every type is reachable from **`DynamicInput::`** —
 you never have to know which class backs which type.
 
+> **Build a resource's form by subclassing `ResourceForm`, not by calling
+> `DynamicForm::make()` directly** (see [[Schema-Classes]]). The builder below is
+> what that base class calls; using it by hand means re-deriving the create/edit
+> ternaries for every resource, which is where they drift. The raw builder stays
+> right for a one-off with no create/edit pair.
+
 ```php
 DynamicForm::make(submitLink: route('admin.products.store'), redirectTo: '/products')
     ->title(__('New product'))
