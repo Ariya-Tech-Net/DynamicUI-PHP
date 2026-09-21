@@ -11,6 +11,61 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.11.0] — 2026-09-22
+
+**Minor.** Ten named theme presets, a fourth theme colour, and a response flag that tells
+the frontend what to re-fetch. Pairs with `@ariyatech/dynamic-ui` **1.11.0**.
+
+### Added
+
+- **Ten named theme presets, each setting all FOUR colours in both modes** (§11.8).
+
+  A preset was three shades; it is now four — primary, light, deep and the new
+  `secondary` accent — because picking "Light Blue" should finish the job rather than
+  leave an operator to choose three more hexes that go with it.
+
+  Presets also carry a LABEL now: `DynamicTheme::presetOptions()` answers
+  `['light-blue' => 'Light Blue', …]`, which is what a settings picker renders. Slug and
+  label are separate so a display name can change without migrating a settings column —
+  `emerald` reads as "Forest Green" and every tenant that stored it keeps working.
+
+  The eight v1.10.0 slugs are **unchanged**. They gained labels and a fourth colour;
+  `light-blue` and `crimson` are the two additions that bring the set to ten. Renaming a
+  slug would silently un-brand any tenant who had picked it, which is why the labels
+  moved and the keys did not.
+
+  `DynamicTheme::presetSwatch($slug)` returns a label plus the four light hexes, for
+  drawing a swatch in a picker without instantiating the theme.
+
+- **`DynamicTheme::secondary()` — the accent beside the brand** (§11.4). Optional and
+  omitted when unset, like every other shade, because the frontend chains
+  `--dui-secondary` through to the PRIMARY when it is undefined: an app that never set an
+  accent should look monochrome-branded rather than sprouting a second hue.
+
+- **`Concerns\RefreshesApp` + `enums\AppRefresh` — a `refresh` flag on any response**
+  (§15).
+
+  Some mutations change things outside the screen that made them. An admin saving the
+  theme has just changed the brand every page paints with, and the response that says
+  "saved" is the only moment the frontend can know — without a flag they keep seeing the
+  old logo until they happen to reload, which reads as the save not having worked.
+
+  ```php
+  return $this->jsonResponse($this->withRefresh(['message' => __('Saved')], AppRefresh::Platform));
+  ```
+
+  Three targets: `platform` (one cheap public request, repaints in place), `session` (the
+  user and the sidebar), `app` (a full reload). Prefer the narrowest that works — `app`
+  discards every store, every open modal and any unsaved input.
+
+  A trait on the RESPONSE rather than a property of a form or a table: whether a save
+  needs the brand re-fetched depends on what was saved, not on what the screen looks
+  like, and the schema has no way to know. Going through the enum matters because the
+  frontend validates the value against a known list and ignores anything else — correct
+  for a payload a client controls, and a terrible way to find a typo.
+
+---
+
 ## [v1.10.0] — 2026-09-21
 
 **Minor.** Server-composed dashboards and a brandable dark mode. Pairs with

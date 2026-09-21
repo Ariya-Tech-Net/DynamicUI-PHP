@@ -142,6 +142,65 @@ class DynamicPlatformTest extends TestCase
     }
 
     #[Test]
+    public function there_are_ten_named_presets(): void
+    {
+        $options = DynamicTheme::presetOptions();
+
+        $this->assertCount(10, $options);
+        // The SLUG is stored and the LABEL is shown; keeping them separate is
+        // what lets a display name change without migrating a settings column.
+        $this->assertSame('Light Blue', $options['light-blue']);
+        $this->assertSame('Forest Green', $options['emerald']);
+        $this->assertSame('Indigo Panel', $options['panel']);
+    }
+
+    #[Test]
+    public function the_original_eight_slugs_still_resolve(): void
+    {
+        // v1.10.0 shipped these and a tenant may have one stored. Renaming a
+        // slug silently un-brands them, so the labels changed and the keys did not.
+        foreach (['panel', 'emerald', 'blue', 'violet', 'rose', 'amber', 'slate', 'teal'] as $slug)
+        {
+            $this->assertNotNull(DynamicTheme::preset($slug)->primary, "$slug stopped resolving");
+        }
+    }
+
+    #[Test]
+    public function a_preset_sets_all_four_colours_in_both_modes(): void
+    {
+        $theme = DynamicTheme::preset('light-blue')->toArray();
+
+        $this->assertSame('#0284c7', $theme['primary']);
+        $this->assertSame('#38bdf8', $theme['primaryLight']);
+        $this->assertSame('#075985', $theme['primaryDark']);
+        $this->assertSame('#14b8a6', $theme['secondary']);
+
+        $this->assertSame('#38bdf8', $theme['dark']['primary']);
+        $this->assertSame('#2dd4bf', $theme['dark']['secondary']);
+    }
+
+    #[Test]
+    public function an_unset_secondary_stays_absent(): void
+    {
+        // Absent, not empty — the stylesheet chains --dui-secondary through to
+        // the PRIMARY when it is undefined, so an app that never set an accent
+        // looks monochrome-branded rather than sprouting a second hue.
+        $theme = DynamicTheme::make('#f04888')->toArray();
+
+        $this->assertArrayNotHasKey('secondary', $theme);
+    }
+
+    #[Test]
+    public function a_preset_swatch_carries_its_four_light_colours(): void
+    {
+        $swatch = DynamicTheme::presetSwatch('crimson');
+
+        $this->assertSame('Crimson', $swatch['label']);
+        $this->assertSame(['label', 'primary', 'light', 'deep', 'secondary'], array_keys($swatch));
+        $this->assertNull(DynamicTheme::presetSwatch('nope'));
+    }
+
+    #[Test]
     public function an_unknown_preset_degrades_to_an_empty_theme(): void
     {
         // A preset name normally comes from a settings row; a typo there must not

@@ -40,7 +40,52 @@ specificity and beaten it on document order — and every already-branded app wo
 turned indigo on upgrade.
 
 Turn it off with `NUXT_PUBLIC_DYNAMIC_UI_DEFAULT_THEME=""`, or pick another preset by
-name (`emerald`, `blue`, `violet`, `rose`, `amber`, `slate`, `teal`).
+slug — see the ten below.
+
+## Ten named presets (1.11.0)
+
+Each sets all **four** theme colours in **both** modes, so picking one finishes the job
+rather than leaving three more hexes to choose that go with it.
+
+| Slug | Label | | Slug | Label |
+|---|---|---|---|---|
+| `panel` | Indigo Panel | | `amber` | Sunset |
+| `light-blue` | Light Blue | | `crimson` | Crimson |
+| `blue` | Deep Ocean | | `rose` | Rose |
+| `emerald` | Forest Green | | `violet` | Plum |
+| `teal` | Mint | | `slate` | Graphite |
+
+The **slug is stored and the label is shown**, so a display name can change without
+migrating a settings column. That is also why the eight 1.10.0 slugs kept their names
+and only gained labels: renaming one silently un-brands every tenant who picked it.
+
+```php
+DynamicTheme::presetOptions();          // ['light-blue' => 'Light Blue', …] — for a picker
+DynamicTheme::preset('light-blue');     // the theme itself
+```
+
+```ts
+themePresetOptions()   // [{ value, label, swatch: [4 hexes] }] — a picker that shows the palette
+```
+
+## The fourth colour: `secondary`
+
+The accent beside the brand — a secondary action, a chart's second series. It gets the
+same three-tier treatment as the primary:
+
+```css
+--c-secondary      /* channels, so bg-secondary/10 works */
+--color-secondary  /* hex, for inline SVG */
+```
+
+and is registered with Tailwind, so `bg-secondary`, `text-secondary` and
+`border-secondary` are available.
+
+Its built-in fallback is the **primary's own channels**, not a second hardcoded hue: an
+app that has never set an accent should look monochrome-branded rather than sprouting an
+arbitrary teal next to its logo. There is deliberately no numeric ramp — a secondary is
+used as one tone, and nine shades of it would be nine more literals to keep in step with
+a palette the server owns.
 
 ## Brand from the server (`/api/platform`)
 

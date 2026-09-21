@@ -2716,6 +2716,7 @@ Each hex maps onto the **two representations** the stylesheet needs:
 | `primary` | `--dui-svg-primary`, `--dui-color-primary` (hex) | inline SVG fills and the loading bar want a colour, not channels |
 | `primaryLight` | `--dui-primary-light` + `--dui-color-primary-light` | |
 | `primaryDark` | `--dui-primary-dark` | the stylesheet reads no hex twin for this one |
+| `secondary` | `--dui-secondary` + `--dui-color-secondary` | the accent; `bg-secondary` and inline SVG both want it |
 | `dark.*` | the same hooks, `--dui-dark-*` prefixed | |
 
 **A light brand alone themes both modes.** Each `.dark` rule chains
@@ -2810,17 +2811,42 @@ own would race the plugin, and a page with both a sidebar and a splash would do 
 
 ### 11.8 Theme presets and the default panel theme
 
-The package ships eight complete presets — `panel`, `emerald`, `blue`, `violet`, `rose`,
-`amber`, `slate`, `teal` — and each carries **both** modes' shades. That is what
-separates a preset from a tenant who picked one colour: a mid-tone brand chosen to read
-on white panels is usually too dark to read on a near-black one, and the stylesheet can
-chain a light brand into dark mode but cannot lighten it.
+The package ships **ten** complete presets. Each sets all **four** theme colours —
+primary, its light and deep shades, and the secondary accent — in **both** modes. That
+is the point: picking "Light Blue" should finish the job, not leave an operator to
+choose three more hexes that go with it.
+
+| Slug | Label | Primary |
+|---|---|---|
+| `panel` | Indigo Panel | `#4f46e5` |
+| `light-blue` | Light Blue | `#0284c7` |
+| `blue` | Deep Ocean | `#2563eb` |
+| `emerald` | Forest Green | `#059669` |
+| `teal` | Mint | `#0d9488` |
+| `amber` | Sunset | `#b45309` |
+| `crimson` | Crimson | `#dc2626` |
+| `rose` | Rose | `#e11d48` |
+| `violet` | Plum | `#7c3aed` |
+| `slate` | Graphite | `#475569` |
+
+**The slug is stored, the label is shown.** They are separate so a display name can
+change without migrating a settings column — `emerald` reads as "Forest Green" today and
+every tenant that picked it keeps working if that wording changes.
+
+The dark half is what separates a preset from a tenant who picked one colour: a mid-tone
+brand chosen to read on white panels is usually too dark to read on a near-black one, and
+the stylesheet can chain a light brand into dark mode but cannot lighten it.
 
 ```php
-DynamicTheme::preset('emerald');               // both modes, ready to send
+DynamicTheme::preset('light-blue');             // all four colours, both modes
 DynamicTheme::preset('emerald')->deep('#046');  // …adjusted
-DynamicTheme::presetNames();                    // for a settings-screen picker
+DynamicTheme::presetOptions();                  // ['light-blue' => 'Light Blue', …]
+DynamicTheme::presetSwatch('crimson');          // label + the four light hexes
 ```
+
+`presetOptions()` is what a settings picker renders. On the frontend the same list is
+`themePresetOptions()`, which additionally carries each preset's four hexes as a
+`swatch` so a select can show the palette rather than only its name.
 
 An unknown name returns an **empty** theme rather than throwing — a preset name normally
 arrives from a settings row, and a typo there must not 500 the public branding endpoint.
@@ -3322,3 +3348,94 @@ All optional — each falls back to the built-in English below.
 | `ui.error.retry` | Try again |
 | `ui.error.sign_in` | Sign in |
 | `ui.error.details` | Technical details |
+
+---
+
+## 15. Telling the frontend to re-fetch (`refresh`)
+
+Some mutations change things that live **outside** the screen that made them. An admin
+saving the theme has just changed the brand every page paints with; one toggling a module
+has changed the sidebar. The response that says "saved" is the only moment the frontend
+can know — and without a flag the user keeps seeing the old logo until they happen to
+reload, which reads as the save not having worked.
+
+So any response may carry a `refresh` key:
+
+```jsonc
+{ "message": "Saved", "refresh": "platform" }
+{ "message": "Saved", "refresh": ["platform", "session"] }
+```
+
+| Target | The frontend | Cost |
+|---|---|---|
+| `platform` | re-requests §11 and repaints in place | one cheap public request |
+| `session` | re-fetches the user + sidebar (§9.6) | one request; the page survives |
+| `app` | full reload | everything in memory, including unsaved input |
+
+**Prefer the narrowest one that works.** `app` throws away every store, every open modal
+and any unsaved text on the page — it is right for a locale or panel-mode change and
+wrong as a way of avoiding working out what actually moved.
+
+### 15.1 PHP usage
+
+```php
+use AriyaTech\DynamicUI\Concerns\RefreshesApp;
+use AriyaTech\DynamicUI\enums\AppRefresh;
+
+class SettingController extends Controller
+{
+    use RefreshesApp;
+
+    public function update(UpdateSettingsRequest $request)
+    {
+        $settings = $request->input('settings', []);
+        $this->repository->update($settings, $request->file('files', []) ?? []);
+
+        // Conditional: saving the Security tab has no reason to re-fetch the brand.
+        $brandChanged = (bool) array_filter(
+            array_keys($settings),
+            fn ($key) => str_starts_with($key, 'theme.') || str_starts_with($key, 'branding.'),
+        );
+
+        return $this->jsonResponse($this->withRefresh(
+            ['message' => __('Saved')],
+            ...($brandChanged ? [AppRefresh::Platform] : []),
+        ));
+    }
+}
+```
+
+Passing no targets returns the payload untouched, so a caller can compute them
+conditionally without branching around the call. Duplicates collapse; one target emits a
+string and several emit a list.
+
+Go through the enum rather than writing the key by hand. The frontend **validates the
+value against a known list and ignores anything else** — correct for a payload a client
+controls, and a terrible way to discover that someone typed `"Platform"`.
+
+### 15.2 Frontend rendering
+
+Handled by the layer. `plugins/dynamic-ui.ts` wraps the HTTP adapter, so **every** request
+the library makes passes through one place regardless of which adapter the host supplied,
+and that is where the flag is honoured — not in each caller.
+
+Targets are applied narrowest-first with `app` **last**: a full reload discards everything
+in flight, including the other refreshes if they were still running.
+
+Two things worth knowing:
+
+- **It runs inside `nuxtApp.runWithContext()`.** This fires after an `await` on the
+  request, so no component instance is current and no Nuxt context is on the stack — the
+  `useNuxtApp()` that `useState` reaches for would throw `[nuxt] instance unavailable`, on
+  exactly the successful save the feature exists for.
+- **`session` is announced, not performed.** The session lives in the host's own auth
+  store, which the layer cannot reach, so it dispatches a `dui:refresh-session` window
+  event for the host to listen for. Doing nothing silently would make the flag look
+  supported when it is not.
+
+A host driving this itself reads the flag with `refreshTargets(response)` /
+`wantsRefresh(response, "platform")`, and re-fetches the brand with
+`usePlatform().refresh()`.
+
+Requests the **host** makes directly — its own stores, its own `$fetch` — do not pass
+through the layer's adapter and are not inspected. Call the helpers there yourself.
