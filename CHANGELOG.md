@@ -11,11 +11,12 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
-## [Unreleased]
+## [v1.12.0] — 2026-09-22
 
-**Minor.** The Telegram database backup becomes admin-controlled. The bot, how
-often it runs, and how much history stays in the chat are settings now, not a
-deploy.
+**Minor.** The Telegram database backup becomes admin-controlled. Pairs with `@ariyatech/dynamic-ui` **1.12.0**.
+
+The bot, when it runs, how much history stays in the chat, and whether the
+archive is encrypted are settings now, not a deploy.
 
 ### Added
 
