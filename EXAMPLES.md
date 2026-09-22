@@ -30,6 +30,7 @@ Routes). For the exhaustive API and the frontend JSON contract see:
 11. [Two worked dynamic-page examples](#11-two-worked-dynamic-page-examples)
 12. [State 5 — A dashboard](#12-state-5--a-dashboard)
 13. [The triad, with the base classes](#13-the-triad-with-the-base-classes)
+14. [Custom components — a widget the library has no built-in for](#14-custom-components)
 
 ---
 
@@ -2024,3 +2025,94 @@ class ServiceRequest extends FormRequest
 }
 ```
 
+---
+
+## 14. Custom components
+
+<a id="14-custom-components"></a>
+
+Sometimes the right control is one the library has never heard of — a tooth
+chart, a seat map, a signature pad wired to your own canvas. `custom` is the
+escape hatch: **the server declares the field, the host renders it.**
+
+The backend's half is the same shape as any other input, plus a `component` NAME
+and whatever props that component needs.
+
+### 14.1 A custom FORM field
+
+```php
+use AriyaTech\DynamicUI\Models\Form\Inputs\DynamicInput;
+
+DynamicInput::customComponent('teeth', trans('record.teeth'), 'TeethSelector')
+    ->componentProps([
+        'notation' => 'FDI',
+        'teeth'    => TreatmentRecord::FDI_TEETH,
+    ])
+    ->required(false)
+    ->value($record?->teeth ?? []);
+```
+
+It submits under its `name` like any other field, and it keeps its position in
+the server-declared order, so it validates and saves with everything else:
+
+```php
+'teeth'   => ['nullable', 'array'],
+'teeth.*' => ['integer', Rule::in(TreatmentRecord::FDI_TEETH)],
+```
+
+> The value is **client input like any other**. A custom component is a
+> rendering decision, not a trust boundary — validate it exactly as hard as a
+> text field.
+
+### 14.2 A custom SHOW section
+
+The read-only counterpart, for a detail page:
+
+```php
+use AriyaTech\DynamicUI\Models\Show\Sections\CustomSection;
+
+CustomSection::make('TeethChart')
+    ->title(trans('record.teeth'))
+    ->icon(LucideIcons::Smile)
+    ->componentProps([
+        'notation' => 'FDI',
+        'teeth'    => TreatmentRecord::FDI_TEETH,
+        'value'    => $record->teeth ?? [],
+        'readonly' => true,
+    ]);
+```
+
+### 14.3 The frontend half — register it once
+
+Since **1.13.1** the host registers its components and the library resolves them:
+
+```ts
+// a Nuxt plugin
+export default defineNuxtPlugin(() => ({
+  provide: {
+    dynamicUiCustomComponents: { TeethSelector, TeethChart },
+  },
+}))
+```
+
+That matters to a BACKEND developer for one reason: it is what lets a screen
+carrying a custom widget be an ordinary dynamic page (§10). Before it, every
+such screen needed a hand-written host page whose only job was passing a
+`#custom` slot down — so declaring a `CustomComponentInput` quietly cost the
+frontend a page file.
+
+Lookup ignores case and separators, so `TeethChart`, `teeth-chart` and
+`teeth_chart` all find the same component.
+
+> **The name is a contract.** Send a `component` the host has not registered and
+> the field renders **nothing** — no error, no warning, and an empty slot looks
+> exactly like a field the schema chose to omit. If a custom field is missing
+> from a screen, check the spelling on both sides first.
+
+### 14.4 When NOT to reach for it
+
+`custom` bypasses everything the library gives you for free: validation display,
+the RTL and dark-mode treatment, the grid, and the value plumbing. Use a built-in
+where one fits. A good rule is that `custom` earns its place when no combination
+of selects and inputs would say the same thing — "these two molars" is a chart,
+not a multi-select.

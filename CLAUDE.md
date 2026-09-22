@@ -88,6 +88,19 @@ one JSON contract, [`NUXT_INTEGRATION.md`](./NUXT_INTEGRATION.md).
   never bake a secret there. Baked-in secrets (e.g. the Telegram backup bot) live in
   `config/dynamic-ui-secrets.php`, which is **deliberately absent from `publishes()`** so
   `vendor:publish` never copies it out, and is merged at runtime only as a fallback.
+- **A `component` name is a CONTRACT with the frontend.** `CustomComponentInput` (§2.13)
+  and `CustomSection` (§6.2) send a NAME the host resolves — from its registry since the
+  layer's 1.13.1, or from a `#custom` slot before that. Send one the host has not
+  registered and the field renders **nothing**: no error, no warning, and an empty slot
+  is indistinguishable from a field the schema chose to omit. So renaming a component
+  here is a breaking change to a host, and it will not announce itself. `EXAMPLES.md`
+  §14.
+- **The package owns state now, and its tables are prefixed.** `dynamic_ui_backup_*`
+  (v1.12.0) are the first tables this package has ever shipped. Anything added later
+  carries the same prefix — an unprefixed `backup_settings` in someone else's database
+  is a collision waiting to happen — and is LOADED with `loadMigrationsFrom()` rather
+  than published, so a host cannot drift a copy away from the column set the code
+  expects.
 - **Match the surrounding style:** dense, explanatory "why" comments on non-obvious code.
 
 ## Releasing
