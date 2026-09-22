@@ -1,5 +1,11 @@
 /vendor/
-composer.lock
+# composer.lock is COMMITTED, for THIS package's own CI.
+#
+# Composer's guidance is that a library should not commit one, and that
+# still holds for CONSUMERS: nothing here constrains what an app installs,
+# because a library's lock is ignored when it is required as a dependency.
+# What it does pin is the dev toolchain the package tests itself with
+# (phpunit, testbench), so a green pipeline means the same thing tomorrow.
 .phpunit.result.cache
 /.phpunit.cache/
 .DS_Store
