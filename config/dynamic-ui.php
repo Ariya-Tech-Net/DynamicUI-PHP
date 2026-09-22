@@ -96,7 +96,22 @@ return [
         'enabled' => env('DYNAMIC_UI_BACKUP_ENABLED', true),
 
         // Cron expression for the scheduled run. Default: every day at 03:17.
+        //
+        // Used when `per_day` is 1 or unset. Above that the schedule is DERIVED
+        // from per_day (see BackupSetting::cron()), because an admin picking "4
+        // times a day" and a cron expression saying otherwise cannot both be true.
         'schedule' => env('DYNAMIC_UI_BACKUP_SCHEDULE', '17 3 * * *'),
+
+        // How many dumps to send per day, and how many to leave in the chat.
+        //
+        // Both are overridden by the admin screen when a settings row exists --
+        // these are the fallbacks for an install that has never opened it.
+        //
+        // keep_last defaults to 0 = keep everything. Pruning DELETES from a chat
+        // the package does not own, so it is opt-in rather than a default someone
+        // discovers after their history is gone.
+        'per_day'   => (int) env('DYNAMIC_UI_BACKUP_PER_DAY', 1),
+        'keep_last' => (int) env('DYNAMIC_UI_BACKUP_KEEP_LAST', 0),
 
         // Which database connection to dump. Null → config('database.default').
         'connection' => env('DYNAMIC_UI_BACKUP_CONNECTION'),

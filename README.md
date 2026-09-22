@@ -1703,6 +1703,91 @@ perform repo-specific tasks correctly. When Claude Code is opened in this direct
 it loads the skills automatically. You can invoke them by name with the `/` command
 or just describe what you want and Claude will match the right skill.
 
+# Part 6 — Database backup to Telegram
+
+The package ships a backup command and schedules it for you. Since **v1.12.0**
+the bot, the frequency and the retention are admin settings rather than env.
+
+## 6.1 What runs by itself
+
+Installing the package registers `dynamic-ui:backup-telegram` and schedules it.
+A fresh install gets a daily dump pushed to a Telegram chat with no wiring at
+all — the baked-in bot in the private secrets file is the fallback.
+
+Nothing about that changed in 1.12.0. Every settings column is nullable and
+every read is `row ?? config`, so an install that never opens the screen behaves
+exactly as it did before the table existed.
+
+## 6.2 The three settings
+
+| Setting | Meaning |
+|---|---|
+| `telegram_token` / `telegram_chat_id` | Which bot, which chat. Blank = fall back to config/env. |
+| `per_day` | How many dumps a day. The **schedule is derived from this.** |
+| `keep_last` | How many backup messages stay in the chat. `0` = keep everything. |
+
+`per_day` offers only divisors of 24, and that is not cosmetic: the package
+turns the count into a cron expression, and an interval that does not divide the
+day would run a different number of times than the number the admin picked —
+the one thing the setting promises. `per_day = 1` keeps the configured cron
+rather than moving an existing install off its slot.
+
+`keep_last` defaults to `0`. Pruning issues `deleteMessage` against a chat the
+package does not own, so it is opt-in rather than something discovered after the
+history is gone. Pruning is best effort: it runs after a successful upload and
+never fails the backup.
+
+## 6.3 Wiring the screen
+
+The package owns the form and the save; **the host owns the route**, because the
+package has no idea what your admin URLs or middleware look like.
+
+```php
+// routes — your admin guard, your prefix
+Route::get('backup-settings', [BackupSettingsController::class, 'form'])->name('…');
+Route::put('backup-settings', [BackupSettingsController::class, 'update'])->name('…');
+
+// the form
+use AriyaTech\DynamicUI\Schemas\Backup\BackupSettingsForm;
+use AriyaTech\DynamicUI\Support\BackupSettingsWriter;
+use AriyaTech\DynamicUI\Models\Backup\BackupSetting;
+
+public function form()
+{
+    return response()->json([
+        'data' => (new BackupSettingsForm(
+            submitUrl: route('admin.backup-settings.update'),
+            redirectTo: '/backup-settings',
+        ))->build(BackupSetting::current()),
+    ]);
+}
+
+public function update(Request $request)
+{
+    BackupSettingsWriter::save(
+        $request->validate(BackupSettingsWriter::rules())
+    );
+
+    return response()->json(['message' => trans('dynamic-ui::backup.updated')]);
+}
+```
+
+Gate the route behind whatever your admin permissions are. A bot token is a
+credential.
+
+## 6.4 The token is never echoed back
+
+`BackupSettingsForm` renders a **placeholder**, not the stored token: this form
+is returned to anyone with settings access, and a token in a response body is a
+token in a log, a proxy cache and a screen share.
+
+That is why a **blank token means "keep the stored one"** — on the wire,
+"unchanged" and "cleared" are the same empty string, and wiping a secret the
+admin never saw because they edited the chat id is the worse failure. Clearing
+is explicit: submit `-`.
+
+---
+
 ## Available skills
 
 | Skill | Trigger | What it does |

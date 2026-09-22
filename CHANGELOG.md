@@ -11,6 +11,64 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [Unreleased]
+
+**Minor.** The Telegram database backup becomes admin-controlled. The bot, how
+often it runs, and how much history stays in the chat are settings now, not a
+deploy.
+
+### Added
+
+- **`dynamic_ui_backup_settings` and `dynamic_ui_backup_messages`** — the first
+  database state this package has ever owned. Prefixed `dynamic_ui_` because a
+  table called `backup_settings` in someone else's database is a collision
+  waiting to happen. Loaded with `loadMigrationsFrom()`, and publishable under
+  the `dynamic-ui-migrations` tag for anyone who reviews migrations before
+  running them.
+- **`BackupSetting`** — one nullable row, read as `row ?? config` throughout.
+  `current()` never returns null and never throws: it is reached from the
+  service provider, which runs during the very `migrate` that creates its table
+  and during `config:cache` on a box with no database, so a missing table
+  degrades to the config fallback instead of breaking boot.
+- **`BackupMessage`** — every document the bot has sent. Telegram has no "list
+  my messages" API, so an id that is not recorded here can never be deleted
+  again; this table is the only thing between "keep the last 3" and a chat that
+  grows forever.
+- **`BackupSettingsForm`** (`Schemas\Backup`) and **`BackupSettingsWriter`**
+  (`Support`) — the screen and its save half. The host owns the route and
+  points the form at its own controller; the package owns the two rules that
+  are easy to get wrong (below).
+- **`lang/{en,ar}/backup.php`**, registered under `dynamic-ui::` and
+  publishable as `dynamic-ui-lang`. The package's first translations.
+- **`dynamic-ui.backup.per_day` / `.keep_last`** config fallbacks.
+
+### Changed
+
+- **The schedule is derived from a count.** An admin picks "4 times a day" and
+  the package builds `7 0,6,12,18 * * *`. Only divisors of 24 are offered, so
+  the number of runs is always the number that was chosen — an uneven interval
+  would silently run a different number of times, which is the one thing the
+  setting promises. `per_day = 1` keeps the configured cron rather than moving
+  an existing install off its slot.
+- **`scheduleBackup()` reads its settings inside `booted()`.** They live in the
+  database now, and this runs on every console command.
+- The command reads the settings row first and config second, records the
+  message id it sent, then prunes past `keep_last`.
+
+### Notes
+
+- **Nothing changes for an existing install.** Every column is nullable, every
+  read falls back to config, and `keep_last` defaults to `0` = keep everything.
+  Pruning deletes from a chat the package does not own, so it is opt-in.
+- **A blank token means "keep the stored one."** The form never echoes a secret
+  back, so "unchanged" and "cleared" look identical on the wire. Clearing is
+  explicit: submit `-`.
+- Pruning is best effort. It runs after a successful upload, and failing to
+  tidy an old message never fails the backup. A message Telegram reports as
+  already gone drops its row, so a dead id is not retried forever.
+
+---
+
 ## [v1.11.0] — 2026-09-22
 
 **Minor.** Ten named theme presets, a fourth theme colour, and a response flag that tells

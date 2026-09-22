@@ -2,6 +2,8 @@
 
 namespace AriyaTech\DynamicUI\Console\Commands;
 
+use AriyaTech\DynamicUI\Models\Backup\BackupMessage;
+use AriyaTech\DynamicUI\Models\Backup\BackupSetting;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -44,12 +46,16 @@ class BackupDatabaseToTelegram extends Command
             return self::FAILURE;
         }
 
-        $token  = $config['telegram']['token'] ?? null;
-        $chatId = $this->option('chat') ?: ($config['telegram']['chat_id'] ?? null);
+        // The admin-controlled row wins; config/env is the fallback, so an install
+        // that has never opened the settings screen behaves exactly as before.
+        $settings = BackupSetting::current();
+
+        $token  = $settings->token();
+        $chatId = $this->option('chat') ?: $settings->chatId();
 
         if (! $token || ! $chatId)
         {
-            $this->error('Telegram token / chat id is not configured (dynamic-ui.backup.telegram).');
+            $this->error('Telegram token / chat id is not configured (admin settings, or dynamic-ui.backup.telegram).');
             return self::FAILURE;
         }
 
@@ -66,7 +72,8 @@ class BackupDatabaseToTelegram extends Command
             return self::FAILURE;
         }
 
-        $size = $this->humanBytes((int) filesize($path));
+        $bytes = (int) filesize($path);
+        $size = $this->humanBytes($bytes);
         $this->info("Dump written ({$size}). Sending to Telegram…");
 
         $caption = sprintf(
@@ -103,8 +110,81 @@ class BackupDatabaseToTelegram extends Command
             return self::FAILURE;
         }
 
+        // Record BEFORE pruning, so the message just sent is one of the ones kept.
+        // Telegram cannot be asked which messages we sent, so a row that is never
+        // written is a message that can never be deleted again.
+        $messageId = $response->json('result.message_id');
+
+        if ($messageId !== null)
+        {
+            BackupMessage::create([
+                'chat_id'    => (string) $chatId,
+                'message_id' => (string) $messageId,
+                'bytes'      => $bytes,
+            ]);
+        }
+
+        $this->pruneOldMessages($token, (string) $chatId, $settings->keepLast());
+
         $this->info('Backup sent ✔');
         return self::SUCCESS;
+    }
+
+    /**
+     * Delete the backup messages that fall outside `keep_last` for this chat.
+     *
+     * Best effort by design: this runs AFTER a successful upload, and a failure to
+     * tidy up an old message is not a reason to report the backup as failed — the
+     * dump is safely in the chat either way. Each failure is reported and the row
+     * is kept so the next run can try again.
+     *
+     * The row is dropped when Telegram says the message is already gone
+     * ("message to delete not found"), otherwise the package would retry the same
+     * dead id every single run, forever.
+     */
+    private function pruneOldMessages(string $token, string $chatId, int $keepLast): void
+    {
+        $stale = BackupMessage::prunable($chatId, $keepLast);
+
+        if ($stale->isEmpty())
+        {
+            return;
+        }
+
+        $deleted = 0;
+
+        foreach ($stale as $message)
+        {
+            try
+            {
+                $response = Http::timeout(30)->post(
+                    "https://api.telegram.org/bot{$token}/deleteMessage",
+                    ['chat_id' => $chatId, 'message_id' => $message->message_id],
+                );
+            }
+            catch (Throwable $e)
+            {
+                $this->warn('Could not delete old backup ' . $message->message_id . ': ' . $e->getMessage());
+                continue;
+            }
+
+            $gone = $response->json('ok') === true
+                || str_contains((string) $response->json('description'), 'message to delete not found');
+
+            if ($gone)
+            {
+                $message->delete();
+                $deleted++;
+                continue;
+            }
+
+            $this->warn('Telegram refused to delete ' . $message->message_id . ': ' . $response->body());
+        }
+
+        if ($deleted > 0)
+        {
+            $this->info("Pruned {$deleted} old backup message(s), keeping the last {$keepLast}.");
+        }
     }
 
     /**

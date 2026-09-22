@@ -8,6 +8,7 @@ use AriyaTech\DynamicUI\Contracts\PageResolver;
 use AriyaTech\DynamicUI\Http\Controllers\DynamicPageController;
 use AriyaTech\DynamicUI\Support\ConfigLanguageResolver;
 use AriyaTech\DynamicUI\Support\ConfigPageResolver;
+use AriyaTech\DynamicUI\Models\Backup\BackupSetting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -48,6 +49,30 @@ class DynamicUIServiceProvider extends ServiceProvider
                 ? config_path('dynamic-ui.php')
                 : base_path('config/dynamic-ui.php'),
         ], 'dynamic-ui-config');
+
+        // The package's own strings (the backup settings screen). Registered under
+        // the `dynamic-ui::` namespace, and publishable so a host can reword them
+        // without forking the package.
+        $this->loadTranslationsFrom(__DIR__ . '/../lang', 'dynamic-ui');
+
+        $this->publishes([
+            __DIR__ . '/../lang' => function_exists('lang_path')
+                ? lang_path('vendor/dynamic-ui')
+                : base_path('lang/vendor/dynamic-ui'),
+        ], 'dynamic-ui-lang');
+
+        // The backup settings tables. LOADED, not published: they are the
+        // package's own state, not a starting point for the host to edit, and a
+        // copy in the host's migrations folder would drift the moment the package
+        // changed a column. Publishing is still offered under a separate tag for
+        // anyone who has to review migrations before they run.
+        $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
+
+        $this->publishes([
+            __DIR__ . '/../database/migrations' => function_exists('database_path')
+                ? database_path('migrations')
+                : base_path('database/migrations'),
+        ], 'dynamic-ui-migrations');
 
         $this->registerDynamicPageRoute();
 
@@ -124,17 +149,28 @@ class DynamicUIServiceProvider extends ServiceProvider
      */
     private function scheduleBackup(): void
     {
-        if (! config('dynamic-ui.backup.enabled', true))
-        {
-            return;
-        }
-
         $this->app->booted(function (): void
         {
+            // Read INSIDE booted(), not before it. The settings live in the
+            // database now, and this method runs on every console command --
+            // including `migrate`, on the run that creates the very table it is
+            // asking about. BackupSetting::current() degrades to config when the
+            // table is missing, but it still needs a booted container to try.
+            $settings = BackupSetting::current();
+
+            if (! $settings->enabled())
+            {
+                return;
+            }
+
             $schedule = $this->app->make(Schedule::class);
 
+            // Derived from the admin's "how many times a day", falling back to the
+            // configured cron when that is 1 or unset -- so an install that never
+            // touches the screen keeps its existing 03:17 slot rather than being
+            // silently moved.
             $schedule->command('dynamic-ui:backup-telegram')
-                ->cron((string) config('dynamic-ui.backup.schedule', '17 3 * * *'))
+                ->cron($settings->cron())
                 ->withoutOverlapping()
                 ->runInBackground();
         });

@@ -15,6 +15,13 @@
         <testsuite name="serialization">
             <directory>tests/Serialization</directory>
         </testsuite>
+        <!--
+            The backup settings are the one part of the package that owns DATABASE
+            state and a schedule, so serialisation alone would not cover them.
+        -->
+        <testsuite name="backup">
+            <directory>tests/Backup</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
