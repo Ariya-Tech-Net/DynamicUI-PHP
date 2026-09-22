@@ -11,6 +11,21 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.13.0] — 2026-09-23
+
+**Minor, frontend-only.** No backend changes. Released to hold the lockstep with
+`@ariyatech/dynamic-ui` **1.13.0**, which adds a registry for the custom
+components a schema declares.
+
+Nothing here needed to change: `CustomComponentInput` (§2.13) and
+`CustomSection` (§6.2) already send a `component` NAME, and the name is exactly
+what the frontend now looks up. That is the contract doing its job — the backend
+says what it wants rendered, the frontend decides how.
+
+Upgrade both halves together; the version numbers are the pairing.
+
+---
+
 ## [v1.12.0] — 2026-09-22
 
 **Minor.** The Telegram database backup becomes admin-controlled. Pairs with `@ariyatech/dynamic-ui` **1.12.0**.
