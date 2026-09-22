@@ -64,7 +64,13 @@ class BackupDatabaseToTelegram extends Command
 
         try
         {
-            $path = $this->dump($connection, $db, (bool) ($config['compress'] ?? false), (int) ($config['timeout'] ?? 300));
+            $path = $this->dump(
+                $connection,
+                $db,
+                (bool) ($config['compress'] ?? false),
+                (int) ($config['timeout'] ?? 300),
+                $settings->zipPassword(),
+            );
         }
         catch (Throwable $e)
         {
@@ -77,12 +83,15 @@ class BackupDatabaseToTelegram extends Command
         $this->info("Dump written ({$size}). Sending to Telegram…");
 
         $caption = sprintf(
-            "%s \n %s — database backup\nconnection: %s\ndatabase: %s\nsize: %s\n%s",
+            "%s \n %s — database backup\nconnection: %s\ndatabase: %s\nsize: %s%s\n%s",
             config('app.url', 'App_URL'),
             config('app.name', 'App'),
             $connection,
             $db['database'] ?? '—',
             $size,
+            // Stated on the message itself: whoever finds this in the chat should
+            // not have to guess whether it is safe to forward.
+            $settings->zipPassword() !== null ? "\nencrypted: AES-256" : '',
             now()->toDateTimeString(),
         );
 
@@ -192,7 +201,7 @@ class BackupDatabaseToTelegram extends Command
      * `.sql.zip` when asked (gzip `.sql.gz` fallback). Throws on any failure (the
      * caller reports it).
      */
-    private function dump(string $connection, array $db, bool $compress, int $timeout): string
+    private function dump(string $connection, array $db, bool $compress, int $timeout, ?string $password = null): string
     {
         $dir = storage_path('app/dynamic-ui-backups');
         if (! is_dir($dir))
@@ -231,21 +240,49 @@ class BackupDatabaseToTelegram extends Command
                 throw new RuntimeException("Unsupported driver [{$db['driver']}] for backup.");
         }
 
-        return $compress ? $this->compress($path) : $path;
+        // A password forces compression: the encryption lives in the ZIP
+        // container, so there is nowhere to put it on a bare .sql.
+        return ($compress || $password !== null) ? $this->compress($path, $password) : $path;
     }
 
     /**
      * Compress the dump before it is sent. Prefers a real `.zip` (opens on any OS with
      * no tooling); falls back to gzip when the `zip` extension is not installed, so
      * "compress" always yields a smaller file rather than erroring.
+     *
+     * A PASSWORD removes that fallback. gzip has no encryption, so quietly
+     * producing a .sql.gz when one was asked for would put an unprotected copy of
+     * the database in a chat the admin believed was encrypted. That fails loudly
+     * instead.
      */
-    private function compress(string $path): string
+    private function compress(string $path, ?string $password = null): string
     {
-        return class_exists(\ZipArchive::class) ? $this->zip($path) : $this->gzip($path);
+        if (! class_exists(\ZipArchive::class))
+        {
+            if ($password !== null)
+            {
+                @unlink($path);
+                throw new RuntimeException(
+                    'A zip password is set but PHP has no zip extension, so the dump cannot be '
+                    . 'encrypted. Refusing to send it unprotected — install ext-zip or clear the password.'
+                );
+            }
+
+            return $this->gzip($path);
+        }
+
+        return $this->zip($path, $password);
     }
 
-    /** Zip $path into `$path.zip`, remove the original dump, return the archive path. */
-    private function zip(string $path): string
+    /**
+     * Zip $path into `$path.zip`, remove the original dump, return the archive path.
+     *
+     * With a password the entry is AES-256 encrypted. Note ZIP encrypts the
+     * CONTENT, never the file list — the archive still shows a `.sql` of a known
+     * size, which is fine for a backup and worth knowing before relying on it to
+     * hide anything else.
+     */
+    private function zip(string $path, ?string $password = null): string
     {
         $zipPath = $path . '.zip';
         $zip     = new \ZipArchive();
@@ -256,7 +293,29 @@ class BackupDatabaseToTelegram extends Command
         }
 
         // Store the .sql under just its basename, not the full storage path.
-        $zip->addFile($path, basename($path));
+        $name = basename($path);
+        $zip->addFile($path, $name);
+
+        if ($password !== null)
+        {
+            // setEncryptionName() needs libzip 1.2+. Checked rather than assumed:
+            // on an older libzip it returns false, and closing anyway would write
+            // a perfectly readable archive that everyone believes is encrypted.
+            if (! method_exists($zip, 'setEncryptionName')
+                || ! $zip->setPassword($password)
+                || ! $zip->setEncryptionName($name, \ZipArchive::EM_AES_256))
+            {
+                $zip->close();
+                @unlink($zipPath);
+                @unlink($path);
+
+                throw new RuntimeException(
+                    'This PHP build cannot encrypt zip archives (libzip 1.2+ required). '
+                    . 'Refusing to send the dump unprotected — upgrade libzip or clear the password.'
+                );
+            }
+        }
+
         $zip->close();
         @unlink($path);
 

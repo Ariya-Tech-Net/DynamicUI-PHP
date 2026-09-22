@@ -95,49 +95,100 @@ class BackupSettingsTest extends TestCase
         $this->assertSame('cfg-token', BackupSetting::current()->token());
     }
 
-    public static function perDayCases(): array
+    public static function timeCases(): array
     {
-        //        per_day => expected number of runs a day
+        //          typed by the admin => stored
         return [
-            '1'  => [1, 1],
-            '2'  => [2, 2],
-            '3'  => [3, 3],
-            '4'  => [4, 4],
-            '6'  => [6, 6],
-            '8'  => [8, 8],
-            '12' => [12, 12],
-            '24' => [24, 24],
+            '24h'            => ['19:00', '19:00'],
+            'no leading zero' => ['2:30', '02:30'],
+            'pm'             => ['7:00 pm', '19:00'],
+            'bare pm'        => ['8pm', '20:00'],
+            'am'             => ['2:30 am', '02:30'],
+            'midnight'       => ['12am', '00:00'],
+            'noon'           => ['12pm', '12:00'],
+            'spaced'         => ['  7 PM ', '19:00'],
         ];
     }
 
-    #[DataProvider('perDayCases')]
-    public function test_the_schedule_runs_the_number_of_times_that_was_asked_for(int $perDay, int $expected): void
+    /**
+     * The admin types a time, not a cron field. "8pm" is a perfectly clear
+     * answer to "when?" and rejecting it for want of a colon would be worse than
+     * understanding it.
+     */
+    #[DataProvider('timeCases')]
+    public function test_it_understands_how_people_write_times(string $typed, string $stored): void
     {
-        BackupSettingsWriter::save(['per_day' => $perDay]);
-
-        $cron = BackupSetting::current()->cron();
-
-        if ($perDay === 1)
-        {
-            // One a day keeps the configured slot rather than being moved.
-            $this->assertSame(config('dynamic-ui.backup.schedule', '17 3 * * *'), $cron);
-            return;
-        }
-
-        [, $hours] = explode(' ', $cron);
-        $this->assertCount($expected, explode(',', $hours), "per_day={$perDay} produced [{$cron}]");
+        $this->assertSame($stored, BackupSetting::normaliseTime($typed));
     }
 
-    public function test_per_day_is_clamped_to_a_sane_range(): void
+    public function test_nonsense_times_are_dropped_not_stored(): void
     {
-        // Straight to the model, bypassing the writer's Rule::in -- a value that
-        // reaches the column from a migration or a console poke must still yield
-        // a usable cron rather than a division by zero or 100 runs a day.
-        $settings = new BackupSetting(['per_day' => 999]);
-        $this->assertSame(24, $settings->perDay());
+        foreach (['', 'lunchtime', '25:00', '7:99', 'null'] as $rubbish)
+        {
+            $this->assertNull(BackupSetting::normaliseTime($rubbish), $rubbish);
+        }
 
-        $settings = new BackupSetting(['per_day' => 0]);
-        $this->assertSame(1, $settings->perDay());
+        // A blank row is how a repeatable list says "no more", so the save keeps
+        // the good rows rather than failing over the empty one.
+        BackupSettingsWriter::save(['times' => ['7:00 pm', '', 'lunchtime', '2:30 am']]);
+
+        $this->assertSame(['02:30', '19:00'], BackupSetting::current()->sendTimes());
+    }
+
+    public function test_mixed_minutes_become_separate_cron_expressions(): void
+    {
+        // A cron has ONE minute field, so 02:30 and 19:00 cannot share an
+        // expression. They are grouped by minute instead.
+        BackupSettingsWriter::save(['times' => ['2:30 am', '7:00 pm', '8pm']]);
+
+        $expressions = BackupSetting::current()->cronExpressions();
+
+        $this->assertEqualsCanonicalizing(
+            ['30 2 * * *', '0 19,20 * * *'],
+            $expressions,
+        );
+    }
+
+    public function test_times_on_the_hour_collapse_to_one_expression(): void
+    {
+        // The common case must not produce four scheduler entries where one does.
+        BackupSettingsWriter::save(['times' => ['00:00', '06:00', '12:00', '18:00']]);
+
+        $this->assertSame(['0 0,6,12,18 * * *'], BackupSetting::current()->cronExpressions());
+    }
+
+    public function test_no_times_keeps_the_configured_slot(): void
+    {
+        config(['dynamic-ui.backup.schedule' => '17 3 * * *']);
+
+        // An install that never opens the screen must keep the slot it already
+        // had rather than jumping to a package default.
+        $this->assertSame(['03:17'], BackupSetting::current()->sendTimes());
+        $this->assertSame(['17 3 * * *'], BackupSetting::current()->cronExpressions());
+    }
+
+    public function test_clearing_every_time_falls_back_rather_than_never_running(): void
+    {
+        BackupSettingsWriter::save(['times' => ['7pm']]);
+        BackupSettingsWriter::save(['times' => []]);
+
+        // Empty means "no explicit times", not "never run" -- disabling is what
+        // is_enabled is for, and a backup that silently stops is the worst
+        // outcome this feature has.
+        $this->assertNotEmpty(BackupSetting::current()->cronExpressions());
+    }
+
+    public function test_a_blank_password_keeps_the_stored_one(): void
+    {
+        BackupSettingsWriter::save(['zip_password' => 's3cret']);
+        BackupSettingsWriter::save(['zip_password' => '', 'telegram_chat_id' => '42']);
+
+        // Editing an unrelated field must not silently strip the encryption off
+        // every future dump.
+        $this->assertSame('s3cret', BackupSetting::current()->zipPassword());
+
+        BackupSettingsWriter::save(['zip_password' => '-']);
+        $this->assertNull(BackupSetting::current()->zipPassword());
     }
 
     public function test_pruning_keeps_the_newest_and_is_scoped_to_the_chat(): void
@@ -177,6 +228,9 @@ class BackupSettingsTest extends TestCase
         $settings = BackupSetting::current();
 
         $this->assertFalse($settings->exists);
-        $this->assertSame(1, $settings->perDay());
+
+        // And still answers a usable schedule, so the provider can register one.
+        $this->assertNotEmpty($settings->sendTimes());
+        $this->assertNotEmpty($settings->cronExpressions());
     }
 }

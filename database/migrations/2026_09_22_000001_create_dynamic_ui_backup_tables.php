@@ -37,7 +37,18 @@ return new class () extends Migration
             // How many dumps to send per day. The schedule is DERIVED from this —
             // the package turns it into a cron expression — because "4" is a
             // decision an admin can make and "17 */6 * * *" is not.
-            $table->unsignedSmallInteger('per_day')->nullable();
+            // The times of day to send at, as ["02:30", "19:00", "20:00"].
+            //
+            // Explicit times rather than a count: a clinic knows when it is quiet,
+            // and "4 times a day" spread evenly drops a dump into the middle of
+            // the morning. The schedule is still DERIVED -- the package turns
+            // these into cron expressions -- because "7:00 pm" is a decision an
+            // admin can make and "0 19 * * *" is not.
+            $table->json('times')->nullable();
+
+            // Password for the .sql.zip. Without it a dump sitting in a Telegram
+            // chat is a plaintext copy of the database to everyone in that chat.
+            $table->text('zip_password')->nullable();
 
             // How many backup messages to leave in the chat. 0 = keep everything,
             // which is the safe default: pruning deletes from a chat the package

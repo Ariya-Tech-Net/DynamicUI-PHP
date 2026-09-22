@@ -165,14 +165,25 @@ class DynamicUIServiceProvider extends ServiceProvider
 
             $schedule = $this->app->make(Schedule::class);
 
-            // Derived from the admin's "how many times a day", falling back to the
-            // configured cron when that is 1 or unset -- so an install that never
-            // touches the screen keeps its existing 03:17 slot rather than being
-            // silently moved.
-            $schedule->command('dynamic-ui:backup-telegram')
-                ->cron($settings->cron())
-                ->withoutOverlapping()
-                ->runInBackground();
+            /*
+             * ONE scheduled entry per expression, not one overall.
+             *
+             * A cron has a single minute field, so 02:30 and 19:00 cannot share
+             * an expression. BackupSetting groups the chosen times by minute --
+             * which collapses the common all-on-the-hour case to a single entry --
+             * and each group is registered separately.
+             *
+             * An install that has set no times falls back to the configured cron's
+             * own slot, so it keeps the 03:17 it already had rather than being
+             * silently moved.
+             */
+            foreach ($settings->cronExpressions() as $expression)
+            {
+                $schedule->command('dynamic-ui:backup-telegram')
+                    ->cron($expression)
+                    ->withoutOverlapping()
+                    ->runInBackground();
+            }
         });
     }
 }

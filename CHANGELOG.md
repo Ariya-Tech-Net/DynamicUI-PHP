@@ -40,16 +40,30 @@ deploy.
   are easy to get wrong (below).
 - **`lang/{en,ar}/backup.php`**, registered under `dynamic-ui::` and
   publishable as `dynamic-ui-lang`. The package's first translations.
-- **`dynamic-ui.backup.per_day` / `.keep_last`** config fallbacks.
+- **`dynamic-ui.backup.times` / `.keep_last` / `.zip_password`** config fallbacks.
 
 ### Changed
 
-- **The schedule is derived from a count.** An admin picks "4 times a day" and
-  the package builds `7 0,6,12,18 * * *`. Only divisors of 24 are offered, so
-  the number of runs is always the number that was chosen — an uneven interval
-  would silently run a different number of times, which is the one thing the
-  setting promises. `per_day = 1` keeps the configured cron rather than moving
-  an existing install off its slot.
+- **The schedule is derived from explicit TIMES.** The admin lists when to send
+  — `2:30 am`, `7:00 pm`, `8pm` — rather than how many times a day. A clinic
+  knows when it is quiet, and an evenly-spread count drops a dump into the
+  middle of the morning. `24h`, `7:00 pm` and `8pm` all parse to `H:i`.
+- **Times are grouped by minute into one cron expression each.** A cron has a
+  single minute field, so `02:30` and `19:00` cannot share one; the common
+  all-on-the-hour case still collapses to a single `0 19,20 * * *`. The provider
+  registers one scheduled command per expression.
+- **The archive can be AES-256 encrypted** with an admin-set password. Without
+  one, a dump sitting in a Telegram chat is a plaintext copy of the database to
+  everyone in that chat — including anyone added later.
+- Setting a password **forces compression**, since the encryption lives in the
+  ZIP container. If this PHP cannot encrypt (no ext-zip, or libzip < 1.2) the
+  command **fails** rather than sending the dump unprotected — a silent fallback
+  to `.sql.gz` would put an unencrypted database in a chat the admin believed
+  was safe. The result is checked rather than assumed, because
+  `setEncryptionName()` returns false on an old libzip and closing anyway writes
+  a perfectly readable archive.
+- An install with no `times` keeps the slot from its configured cron, rather
+  than jumping to a package default.
 - **`scheduleBackup()` reads its settings inside `booted()`.** They live in the
   database now, and this runs on every console command.
 - The command reads the settings row first and config second, records the
@@ -60,9 +74,15 @@ deploy.
 - **Nothing changes for an existing install.** Every column is nullable, every
   read falls back to config, and `keep_last` defaults to `0` = keep everything.
   Pruning deletes from a chat the package does not own, so it is opt-in.
-- **A blank token means "keep the stored one."** The form never echoes a secret
-  back, so "unchanged" and "cleared" look identical on the wire. Clearing is
-  explicit: submit `-`.
+- **A blank token or password means "keep the stored one."** The form never
+  echoes a secret back, so "unchanged" and "cleared" look identical on the wire
+  — and editing the chat id should not silently strip the encryption off every
+  future dump. Clearing either is explicit: submit `-`.
+- **`times` is not named after its accessor.** The model exposes `sendTimes()`,
+  because Eloquent falls through to a method matching an absent attribute and
+  tries to treat it as a relation — and `times` IS absent on the empty model
+  `current()` returns for any install that has never opened the screen. A
+  `times()` method would have thrown on exactly the default path.
 - Pruning is best effort. It runs after a successful upload, and failing to
   tidy an old message never fails the backup. A message Telegram reports as
   already gone drops its row, so a dead id is not retried forever.

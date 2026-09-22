@@ -27,13 +27,14 @@ class BackupSetting extends Model
     protected $fillable = [
         'telegram_token',
         'telegram_chat_id',
-        'per_day',
+        'times',
+        'zip_password',
         'keep_last',
         'is_enabled',
     ];
 
     protected $casts = [
-        'per_day'    => 'integer',
+        'times'      => 'array',
         'keep_last'  => 'integer',
         'is_enabled' => 'boolean',
     ];
@@ -77,12 +78,101 @@ class BackupSetting extends Model
             ?? $this->configString('telegram.chat_id');
     }
 
-    /** Dumps per day, clamped to something a scheduler can express. */
-    public function perDay(): int
+    /**
+     * The times of day to send at, as "H:i", sorted and de-duplicated.
+     *
+     * Falls back to config, and finally to the single configured cron's own time
+     * — so an install that never opens the screen keeps its existing slot instead
+     * of being silently moved.
+     *
+     * @return array<int, string>
+     */
+    /*
+     * NOT named times(). Eloquent's getAttribute() falls through to a method of
+     * the same name when the attribute is absent and tries to treat it as a
+     * relation -- and on `new BackupSetting()`, which current() returns for any
+     * install that has never opened the screen, `times` IS absent. It would have
+     * thrown "must return a relationship instance" on exactly the default path.
+     */
+    public function sendTimes(): array
     {
-        $value = $this->per_day ?? (int) config('dynamic-ui.backup.per_day', 1);
+        $raw = $this->getAttribute('times') ?? config('dynamic-ui.backup.times');
 
-        return max(1, min(24, $value));
+        $times = [];
+
+        foreach ((array) $raw as $value)
+        {
+            $normalised = self::normaliseTime($value);
+
+            if ($normalised !== null)
+            {
+                $times[$normalised] = true;
+            }
+        }
+
+        if ($times === [])
+        {
+            return [$this->timeFromConfiguredCron()];
+        }
+
+        $times = array_keys($times);
+        sort($times);
+
+        return $times;
+    }
+
+    /**
+     * Accepts "2:30", "02:30", "7:00 pm", "8pm" and returns "H:i", or null.
+     *
+     * Deliberately forgiving: this parses what a human typed into a settings
+     * screen, and rejecting "8pm" because it lacks a colon would be a worse
+     * answer than understanding it.
+     */
+    public static function normaliseTime(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_int($value))
+        {
+            return null;
+        }
+
+        $value = strtolower(trim((string) $value));
+
+        if ($value === '')
+        {
+            return null;
+        }
+
+        if (! preg_match('/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/', $value, $m))
+        {
+            return null;
+        }
+
+        $hour = (int) $m[1];
+        $minute = isset($m[2]) ? (int) $m[2] : 0;
+        $meridiem = $m[3] ?? null;
+
+        if ($meridiem === 'pm' && $hour < 12)
+        {
+            $hour += 12;
+        }
+        elseif ($meridiem === 'am' && $hour === 12)
+        {
+            $hour = 0;
+        }
+
+        if ($hour > 23 || $minute > 59)
+        {
+            return null;
+        }
+
+        return sprintf('%02d:%02d', $hour, $minute);
+    }
+
+    /** The password the .sql.zip is encrypted with, or null for none. */
+    public function zipPassword(): ?string
+    {
+        return $this->trimmed('zip_password')
+            ?? $this->configString('zip_password');
     }
 
     /**
@@ -104,40 +194,53 @@ class BackupSetting extends Model
     }
 
     /**
-     * The cron expression for `perDay()` runs, spread evenly across the day.
+     * Cron expressions covering every chosen time — usually one, sometimes more.
      *
-     * Derived rather than stored: the admin picks "4 times a day" and the package
-     * works out `7 0,6,12,18 * * *`. Minute 7 rather than 0 so a fleet of installs
-     * does not all dump on the hour.
+     * One expression cannot express 02:30 and 19:00 together: a cron has a single
+     * minute field, so mixed minutes need separate entries. The times are grouped
+     * BY MINUTE, which collapses the common case (everything on the hour) into a
+     * single `0 19,20 * * *` while still handling `30 2 * * *` alongside it.
      *
-     * A per_day that does not divide 24 (5, 7, 9…) falls back to an interval that
-     * does, because an uneven cron would silently run a different number of times
-     * than the number the admin chose — the one thing this setting promises.
+     * The provider registers one scheduled command per expression.
+     *
+     * @return array<int, string>
      */
-    public function cron(): string
+    public function cronExpressions(): array
     {
-        $perDay = $this->perDay();
+        $byMinute = [];
 
-        if ($perDay <= 1)
+        foreach ($this->sendTimes() as $time)
         {
-            return (string) config('dynamic-ui.backup.schedule', '17 3 * * *');
+            [$hour, $minute] = array_map('intval', explode(':', $time));
+            $byMinute[$minute][] = $hour;
         }
 
-        $every = (int) max(1, floor(24 / $perDay));
+        ksort($byMinute);
 
-        // Snap to a divisor of 24 so every day gets the same number of runs.
-        foreach ([12, 8, 6, 4, 3, 2, 1] as $candidate)
+        $expressions = [];
+
+        foreach ($byMinute as $minute => $hours)
         {
-            if ($every >= $candidate)
-            {
-                $every = $candidate;
-                break;
-            }
+            sort($hours);
+            $expressions[] = $minute . ' ' . implode(',', array_unique($hours)) . ' * * *';
         }
 
-        $hours = implode(',', range(0, 23, $every));
+        return $expressions;
+    }
 
-        return "7 {$hours} * * *";
+    /**
+     * The time inside the configured cron, so an install with no `times` keeps
+     * the slot it already had rather than jumping to a package default.
+     */
+    private function timeFromConfiguredCron(): string
+    {
+        $cron = (string) config('dynamic-ui.backup.schedule', '17 3 * * *');
+        $parts = preg_split('/\s+/', trim($cron)) ?: [];
+
+        $minute = isset($parts[0]) && is_numeric($parts[0]) ? (int) $parts[0] : 17;
+        $hour = isset($parts[1]) && is_numeric($parts[1]) ? (int) $parts[1] : 3;
+
+        return sprintf('%02d:%02d', min(23, $hour), min(59, $minute));
     }
 
     private function trimmed(string $column): ?string

@@ -1723,14 +1723,24 @@ exactly as it did before the table existed.
 | Setting | Meaning |
 |---|---|
 | `telegram_token` / `telegram_chat_id` | Which bot, which chat. Blank = fall back to config/env. |
-| `per_day` | How many dumps a day. The **schedule is derived from this.** |
+| `times` | When to send, e.g. `2:30 am`, `7:00 pm`, `8pm`. The **schedule is derived from these.** |
+| `zip_password` | Encrypts the archive (AES-256). Blank = the dump is sent in the clear. |
 | `keep_last` | How many backup messages stay in the chat. `0` = keep everything. |
 
-`per_day` offers only divisors of 24, and that is not cosmetic: the package
-turns the count into a cron expression, and an interval that does not divide the
-day would run a different number of times than the number the admin picked —
-the one thing the setting promises. `per_day = 1` keeps the configured cron
-rather than moving an existing install off its slot.
+`times` takes what a person would write. `19:00`, `7:00 pm` and `8pm` all land
+as `H:i`; an entry that cannot be parsed is dropped rather than failing the save,
+because a blank row is how a list says "no more".
+
+They are grouped by minute into one cron expression each. A cron has a single
+minute field, so `02:30` and `19:00` cannot share one — but the common
+all-on-the-hour case still collapses to a single `0 19,20 * * *`. An install with
+no times keeps the slot from its configured `schedule` cron.
+
+`zip_password` forces compression, since the encryption lives in the ZIP
+container. **If this PHP cannot encrypt** — no `ext-zip`, or libzip < 1.2 — the
+command **fails** instead of sending the dump unprotected. A silent fallback to
+`.sql.gz` would put a plaintext database in a chat the admin believed was
+encrypted. Note ZIP encrypts the content, never the file list.
 
 `keep_last` defaults to `0`. Pruning issues `deleteMessage` against a chat the
 package does not own, so it is opt-in rather than something discovered after the
@@ -1775,16 +1785,18 @@ public function update(Request $request)
 Gate the route behind whatever your admin permissions are. A bot token is a
 credential.
 
-## 6.4 The token is never echoed back
+## 6.4 The secrets are never echoed back
 
-`BackupSettingsForm` renders a **placeholder**, not the stored token: this form
-is returned to anyone with settings access, and a token in a response body is a
-token in a log, a proxy cache and a screen share.
+`BackupSettingsForm` renders a **placeholder** for the token and the archive
+password, never the stored value: this form is returned to anyone with settings
+access, and a secret in a response body is a secret in a log, a proxy cache and
+a screen share.
 
-That is why a **blank token means "keep the stored one"** — on the wire,
-"unchanged" and "cleared" are the same empty string, and wiping a secret the
-admin never saw because they edited the chat id is the worse failure. Clearing
-is explicit: submit `-`.
+That is why a **blank value means "keep the stored one"** — on the wire,
+"unchanged" and "cleared" are the same empty string. Wiping a token the admin
+never saw because they edited the chat id is the worse failure, and for the
+password it is worse still: every future dump would go out unencrypted while the
+screen still looked configured. Clearing either is explicit: submit `-`.
 
 ---
 

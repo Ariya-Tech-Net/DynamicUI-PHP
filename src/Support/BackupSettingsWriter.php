@@ -3,7 +3,6 @@
 namespace AriyaTech\DynamicUI\Support;
 
 use AriyaTech\DynamicUI\Models\Backup\BackupSetting;
-use Illuminate\Validation\Rule;
 
 /**
  * Validate and store what the backup settings screen submitted.
@@ -13,15 +12,13 @@ use Illuminate\Validation\Rule;
  *
  *   1. a BLANK token keeps the stored one (it is a secret the form never echoes
  *      back, so "unchanged" and "cleared" look identical on the wire);
- *   2. `per_day` is constrained to divisors of 24, because the schedule is
- *      derived from it and an uneven interval would run a different number of
- *      times than the number the admin picked.
+ *   2. the same applies to the zip password -- the dump is useless to whoever
+ *      holds only the old one, so clearing it has to be deliberate;
+ *   3. times are normalised, so "8pm", "7:00 pm" and "19:00" all land as "H:i"
+ *      and the schedule builder never has to parse free text.
  */
 class BackupSettingsWriter
 {
-    /** Only divisors of 24 — see BackupSetting::cron(). */
-    public const PER_DAY = [1, 2, 3, 4, 6, 8, 12, 24];
-
     /** @return array<string, array<int, mixed>> */
     public static function rules(): array
     {
@@ -29,8 +26,14 @@ class BackupSettingsWriter
             'is_enabled'       => ['nullable', 'boolean'],
             'telegram_token'   => ['nullable', 'string', 'max:255'],
             'telegram_chat_id' => ['nullable', 'string', 'max:64'],
-            'per_day'          => ['nullable', 'integer', Rule::in(self::PER_DAY)],
+            'zip_password'     => ['nullable', 'string', 'max:255'],
             'keep_last'        => ['nullable', 'integer', 'min:0', 'max:1000'],
+
+            // Free text, validated by parsing rather than by pattern: the times
+            // arrive as whatever the admin typed, and BackupSetting::normaliseTime()
+            // is the single definition of what is acceptable.
+            'times'   => ['nullable', 'array', 'max:24'],
+            'times.*' => ['nullable', 'string', 'max:10'],
         ];
     }
 
@@ -68,9 +71,44 @@ class BackupSettingsWriter
             $settings->telegram_chat_id = $chatId === '' ? null : $chatId;
         }
 
-        if (array_key_exists('per_day', $data) && $data['per_day'] !== null)
+        // Same "blank keeps it" rule as the token, for the same reason: the form
+        // never echoes the password back, so an admin editing the chat id would
+        // otherwise silently strip the encryption off every future dump. "-"
+        // clears it explicitly.
+        $password = isset($data['zip_password']) ? trim((string) $data['zip_password']) : '';
+
+        if ($password === '-')
         {
-            $settings->per_day = (int) $data['per_day'];
+            $settings->zip_password = null;
+        }
+        elseif ($password !== '')
+        {
+            $settings->zip_password = $password;
+        }
+
+        if (array_key_exists('times', $data))
+        {
+            $times = [];
+
+            foreach ((array) ($data['times'] ?? []) as $value)
+            {
+                $normalised = BackupSetting::normaliseTime($value);
+
+                // Unparseable entries are DROPPED rather than rejected: a blank
+                // row in a repeatable list is how a form says "no more", and
+                // failing the whole save over one would be hostile.
+                if ($normalised !== null)
+                {
+                    $times[$normalised] = true;
+                }
+            }
+
+            $times = array_keys($times);
+            sort($times);
+
+            // [] means "no explicit times" and falls back to config, not "never
+            // run" -- disabling is what is_enabled is for.
+            $settings->times = $times ?: null;
         }
 
         if (array_key_exists('keep_last', $data) && $data['keep_last'] !== null)
