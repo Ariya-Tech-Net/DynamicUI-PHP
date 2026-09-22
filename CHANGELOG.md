@@ -11,6 +11,18 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.13.1] — 2026-09-23
+
+**Patch, frontend-only.** No backend changes. Holds the lockstep with
+`@ariyatech/dynamic-ui` **1.13.1**, which fixes a bug that made 1.13.0's
+custom-component registry render nothing.
+
+Nothing here was involved: `CustomComponentInput` (§2.13) and `CustomSection`
+(§6.2) were sending the right names all along — the frontend was failing to
+reach the code that looked them up.
+
+---
+
 ## [v1.13.0] — 2026-09-23
 
 **Minor, frontend-only.** No backend changes. Released to hold the lockstep with
