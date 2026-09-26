@@ -6,6 +6,8 @@ use AriyaTech\DynamicUI\Console\Commands\BackupDatabaseToTelegram;
 use AriyaTech\DynamicUI\Contracts\LanguageResolver;
 use AriyaTech\DynamicUI\Contracts\PageResolver;
 use AriyaTech\DynamicUI\Http\Controllers\DynamicPageController;
+use AriyaTech\DynamicUI\Http\Controllers\PlatformSettingsController;
+use AriyaTech\DynamicUI\Schemas\Platform\PlatformSettingsPages;
 use AriyaTech\DynamicUI\Support\ConfigLanguageResolver;
 use AriyaTech\DynamicUI\Support\ConfigPageResolver;
 use AriyaTech\DynamicUI\Models\Backup\BackupSetting;
@@ -75,6 +77,7 @@ class DynamicUIServiceProvider extends ServiceProvider
         ], 'dynamic-ui-migrations');
 
         $this->registerDynamicPageRoute();
+        $this->registerPlatformSettings();
 
         if ($this->app->runningInConsole())
         {
@@ -118,6 +121,69 @@ class DynamicUIServiceProvider extends ServiceProvider
                 DynamicPageController::class,
             )
             ->name('dynamic-ui.page');
+    }
+
+    /**
+     * Wire up the platform settings screen when ALLOW_EDIT_PLATFORM_SETTING is on:
+     * its admin API, the public §11 brand endpoint, and a dynamic-page resolver so
+     * the frontend's catch-all can render it. The sidebar link is added by
+     * DynamicSidebar itself, since the host builds that per request.
+     *
+     * The HOST WINS every overlap, so turning the flag on in an app that already
+     * wrote this screen by hand changes nothing it had:
+     *
+     *   - a resolver it registered for the same path is kept;
+     *   - its own `/api/platform` route, registered after this provider (module
+     *     and app route files are), replaces this one — Laravel keeps the last
+     *     route registered for a method + URI.
+     */
+    private function registerPlatformSettings(): void
+    {
+        if (! config('dynamic-ui.platform_settings.enabled', false))
+        {
+            return;
+        }
+
+        $path = trim((string) config('dynamic-ui.platform_settings.path', '/platform-settings'), '/');
+        $resolvers = (array) config('dynamic-ui.pages.resolvers', []);
+
+        $taken = array_filter(array_keys($resolvers), static fn ($pattern) => trim((string) $pattern, '/') === $path);
+
+        if ($path !== '' && ! $taken)
+        {
+            // PREPENDED: patterns match in declaration order, and a host's
+            // `{slug}` catch-all placed anywhere above would otherwise capture it.
+            config(['dynamic-ui.pages.resolvers' => [$path => [PlatformSettingsPages::class, 'index']] + $resolvers]);
+        }
+
+        if (! class_exists(Route::class))
+        {
+            return;
+        }
+
+        $prefix = '/' . trim((string) config('dynamic-ui.platform_settings.api_prefix', '/api/admin'), '/');
+
+        Route::middleware((array) config('dynamic-ui.platform_settings.middleware', ['api', 'auth']))
+            ->prefix($prefix)
+            ->group(function (): void
+            {
+                Route::get('platform-settings/form', [PlatformSettingsController::class, 'form'])
+                    ->name('dynamic-ui.platform-settings.form');
+
+                // POST as well as PUT: a form carrying files is sent as multipart,
+                // which PHP only parses on POST (Laravel reads `_method` from it).
+                Route::match(['put', 'post'], 'platform-settings', [PlatformSettingsController::class, 'update'])
+                    ->name('dynamic-ui.platform-settings.update');
+            });
+
+        $public = config('dynamic-ui.platform_settings.public_route', '/api/platform');
+
+        if (is_string($public) && trim($public) !== '')
+        {
+            Route::middleware(['api'])
+                ->get($public, [PlatformSettingsController::class, 'platform'])
+                ->name('dynamic-ui.platform');
+        }
     }
 
     /**

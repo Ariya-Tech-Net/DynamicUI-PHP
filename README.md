@@ -1800,6 +1800,49 @@ screen still looked configured. Clearing either is explicit: submit `-`.
 
 ---
 
+# Part 7 — Platform settings screen
+
+A ready-made "edit the platform" screen — name, contact details, colour preset,
+light and dark logos and favicons — that feeds the §11 brand endpoint. It is
+**off by default**. Turn it on with one env line:
+
+```dotenv
+ALLOW_EDIT_PLATFORM_SETTING=true
+# Your ADMIN guard — the screen changes what every visitor sees.
+DYNAMIC_UI_PLATFORM_SETTINGS_MIDDLEWARE=api,auth:admins-api
+```
+
+and run `php artisan migrate` (the `dynamic_ui_platform_settings` table is loaded
+by the package, like the backup tables). That is the whole job — the package adds:
+
+| What | Where |
+|---|---|
+| Form endpoint | `GET /api/admin/platform-settings/form` — a `TabbedForm`, one tab per group |
+| Save endpoint | `PUT\|POST /api/admin/platform-settings` — sparse `settings[key]` / `files[key]`; answers `refresh: "platform"` when the brand changed |
+| Brand endpoint (§11) | `GET /api/platform`, unauthenticated |
+| Dynamic page (§10) | resolver for `/platform-settings`, prepended to `pages.resolvers` |
+| Sidebar link | appended to the `panel` sidebar's Settings group (the first group with the `Settings` icon), or a new Settings group |
+
+Every value is in `config('dynamic-ui.platform_settings')` — the path, API prefix,
+middleware, layout and upload folder. Set `ability` to a Gate ability and the
+endpoints answer 403, the page 404s and the sidebar leaves the link out for anyone
+it denies.
+
+**The host wins every overlap**, so switching this on in an app that already built
+the screen by hand changes nothing it had: a resolver it registered for the same
+path is kept, a sidebar item already linking there is not duplicated, and its own
+`/api/platform` route (registered after the package) replaces this one. Set
+`DYNAMIC_UI_PLATFORM_ROUTE=` (empty) to skip the brand endpoint outright, or call
+`->withoutPlatformSettings()` on a `DynamicSidebar` to keep the link off it.
+
+The fields live in `Support\PlatformSettingsSchema`. There are no raw colour
+fields on purpose: the preset is the one colour control, because a host that
+offered both found the raw colours silently overrode the preset. Uploads accept
+jpg, png, webp and ico — not SVG, which can carry script and is served from your
+origin to every visitor.
+
+---
+
 ## Available skills
 
 | Skill | Trigger | What it does |

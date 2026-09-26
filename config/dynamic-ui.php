@@ -77,6 +77,65 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Platform settings screen
+    |--------------------------------------------------------------------------
+    |
+    | A ready-made "edit the platform" screen: name, contact details, colour
+    | preset, logos and favicons, stored in the package's own
+    | `dynamic_ui_platform_settings` table. OFF by default — set
+    | ALLOW_EDIT_PLATFORM_SETTING=true and the package wires up everything a host
+    | used to write by hand:
+    |
+    |   - the admin API: GET  {api_prefix}/platform-settings/form
+    |                    PUT  {api_prefix}/platform-settings
+    |   - the public brand endpoint (§11), fed from those settings
+    |   - a dynamic-page resolver for `path`, so the frontend's catch-all renders it
+    |   - a sidebar link, appended to the panel's "Settings" group
+    |
+    | Anything the host already defines wins: a resolver it registered for the
+    | same path, a sidebar item already pointing there, a `/api/platform` route of
+    | its own registered after this package.
+    |
+    */
+
+    'platform_settings' => [
+
+        'enabled' => env('ALLOW_EDIT_PLATFORM_SETTING', false),
+
+        // The FRONTEND path the screen lives at — what the sidebar links to and
+        // what the dynamic-page resolver answers for.
+        'path' => env('DYNAMIC_UI_PLATFORM_SETTINGS_PATH', '/platform-settings'),
+
+        // Where the admin endpoints are mounted.
+        'api_prefix' => env('DYNAMIC_UI_PLATFORM_SETTINGS_API_PREFIX', '/api/admin'),
+
+        // Guard for the admin endpoints. This screen changes what every visitor
+        // sees, so it must sit behind the host's ADMIN guard — replace `auth`
+        // with it (e.g. `auth:admins-api`). Comma-separated in env.
+        'middleware' => array_values(array_filter(array_map('trim', explode(',', (string) env('DYNAMIC_UI_PLATFORM_SETTINGS_MIDDLEWARE', 'api,auth'))))),
+
+        // Optional Gate ability. When set, the endpoints answer 403 and the
+        // sidebar link is left out for anyone it denies — so the nav never
+        // advertises a screen the API will refuse (§9.6).
+        'ability' => env('DYNAMIC_UI_PLATFORM_SETTINGS_ABILITY'),
+
+        // The unauthenticated brand endpoint (§11), answered from these settings.
+        // Must match the Nuxt side's NUXT_PUBLIC_DYNAMIC_UI_PLATFORM_URL. Null →
+        // not registered, for a host that already serves its own.
+        'public_route' => env('DYNAMIC_UI_PLATFORM_ROUTE', '/api/platform'),
+
+        // Append the link to the `panel` sidebar automatically.
+        'sidebar' => env('DYNAMIC_UI_PLATFORM_SETTINGS_SIDEBAR', true),
+
+        // The dynamic-page layout the screen asks for.
+        'layout' => env('DYNAMIC_UI_PLATFORM_SETTINGS_LAYOUT', 'admin'),
+
+        // Where uploaded logos go, on the `public` disk.
+        'media_path' => 'dynamic-ui/platform',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Database backup → Telegram
     |--------------------------------------------------------------------------
     |

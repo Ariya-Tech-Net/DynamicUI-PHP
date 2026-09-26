@@ -3,7 +3,9 @@
 namespace AriyaTech\DynamicUI\Models\Sidebar;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
+use AriyaTech\DynamicUI\enums\LucideIcons;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Facades\Gate;
 use JsonSerializable;
 
 /**
@@ -28,6 +30,9 @@ class DynamicSidebar implements Arrayable, JsonSerializable {
 
     /** @var SidebarItem[] */
     public array $items = [];
+
+    /** False → leave the platform-settings link out ({@see withoutPlatformSettings()}). */
+    private bool $platformSettingsLink = true;
 
     public function __construct(
         public string  $brandName,
@@ -74,14 +79,131 @@ class DynamicSidebar implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /** Opt this sidebar out of the automatic platform-settings link. */
+    public function withoutPlatformSettings(): self
+    {
+        $this->platformSettingsLink = false;
+        return $this;
+    }
+
     public function toArray(): array
     {
+        $items = $this->items;
+
+        $link = $this->platformSettingsItem($items);
+
+        if ($link !== null)
+        {
+            $items = $this->withSettingsLink($items, $link);
+        }
+
         return array_filter([
             'brandName' => $this->brandName,
             'home'      => $this->home,
             'logo'      => $this->logo,
             'variant'   => $this->variant,
-            'nav'       => array_map(fn (SidebarItem $i) => $i->toArray(), $this->items),
+            'nav'       => array_map(fn (SidebarItem $i) => $i->toArray(), $items),
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * The link to the package's platform settings screen, or null when it should
+     * not appear.
+     *
+     * Added at SERIALISATION rather than by the host, because the point of the
+     * ALLOW_EDIT_PLATFORM_SETTING flag is that turning it on is the whole job.
+     * It stays out of the way everywhere it could be wrong:
+     *
+     *  - only on the `panel` variant — an `account` sidebar is a customer's;
+     *  - never when the Gate ability configured for the screen denies it, so the
+     *    nav does not advertise a screen the API would refuse (§9.6);
+     *  - never twice — a host that already links the path keeps its own item.
+     *
+     * @param SidebarItem[] $items
+     */
+    private function platformSettingsItem(array $items): ?SidebarItem
+    {
+        if (! $this->platformSettingsLink
+            || $this->variant !== 'panel'
+            || ! function_exists('config')
+            || ! config('dynamic-ui.platform_settings.enabled', false)
+            || ! config('dynamic-ui.platform_settings.sidebar', true))
+        {
+            return null;
+        }
+
+        $path = '/' . trim((string) config('dynamic-ui.platform_settings.path', '/platform-settings'), '/');
+
+        if ($this->linksTo($items, $path))
+        {
+            return null;
+        }
+
+        $ability = config('dynamic-ui.platform_settings.ability');
+
+        if (is_string($ability) && $ability !== '' && Gate::denies($ability))
+        {
+            return null;
+        }
+
+        return SidebarItem::make($path, trans('dynamic-ui::platform.title'), LucideIcons::SlidersHorizontal);
+    }
+
+    /**
+     * Put the link in the "Settings" group — the first top-level group with the
+     * Settings icon, which is how a panel marks its system section — or, when
+     * there is none, a new group of its own at the end.
+     *
+     * The group is CLONED before the child is added: `$this->items` holds the
+     * host's objects, and serialising must not change them, or a second
+     * `toArray()` would find the link already there.
+     *
+     * @param SidebarItem[] $items
+     * @return SidebarItem[]
+     */
+    private function withSettingsLink(array $items, SidebarItem $link): array
+    {
+        foreach ($items as $index => $item)
+        {
+            if ($item->children && $item->icon === LucideIcons::Settings)
+            {
+                $group = clone $item;
+                $group->child($link);
+                $items[$index] = $group;
+
+                return $items;
+            }
+        }
+
+        $items[] = SidebarItem::make('', trans('dynamic-ui::platform.sidebar_group'), LucideIcons::Settings)->child($link);
+
+        return $items;
+    }
+
+    /**
+     * Whether any item, at any depth, already points at `$path`. Compared on the
+     * URL's PATH, because hosts commonly link with an absolute frontend URL
+     * (`route('nuxt_admin.platform-settings.index')`).
+     *
+     * @param SidebarItem[] $items
+     */
+    private function linksTo(array $items, string $path): bool
+    {
+        foreach ($items as $item)
+        {
+            $to = '/' . trim((string) (parse_url($item->to, PHP_URL_PATH) ?? ''), '/');
+
+            if ($item->to !== '' && ($to === $path || str_ends_with($to, $path)))
+            {
+                return true;
+            }
+
+            if ($this->linksTo($item->children, $path))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

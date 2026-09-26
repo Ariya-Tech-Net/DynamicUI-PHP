@@ -19,6 +19,10 @@
             The backup settings are the one part of the package that owns DATABASE
             state and a schedule, so serialisation alone would not cover them.
         -->
+        <!-- The platform settings screen: routes, resolver and sidebar link it wires up. -->
+        <testsuite name="platform">
+            <directory>tests/Platform</directory>
+        </testsuite>
         <testsuite name="backup">
             <directory>tests/Backup</directory>
         </testsuite>

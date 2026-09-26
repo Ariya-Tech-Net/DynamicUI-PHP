@@ -11,6 +11,27 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.14.0] — 2026-09-26
+
+**Minor.** Pairs with `@ariyatech/dynamic-ui` **1.14.0** (which fixes 404s reaching
+Sentry and the error page's unpadded buttons). No payload shape changed.
+
+### Added
+
+- **A platform settings screen, on with one env flag.** Set
+  `ALLOW_EDIT_PLATFORM_SETTING=true` and the package registers the admin form
+  and save endpoints, the unauthenticated §11 brand endpoint (`/api/platform`),
+  a §10 dynamic-page resolver for `/platform-settings`, and a link in the panel
+  sidebar's Settings group. Settings are stored in a new
+  `dynamic_ui_platform_settings` table (loaded, not published). Off by default,
+  and an install that never sets the flag gains no route, resolver or link.
+  Anything the host already defines — a resolver for the same path, a sidebar
+  link to it, its own `/api/platform` — wins. README Part 7.
+- `DynamicSidebar::withoutPlatformSettings()` to keep the automatic link off one
+  sidebar.
+
+---
+
 ## [v1.13.1] — 2026-09-23
 
 **Patch, frontend-only.** No backend changes. Holds the lockstep with
