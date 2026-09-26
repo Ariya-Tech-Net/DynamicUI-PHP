@@ -1724,6 +1724,31 @@ placed it — and works across tabs. Use it for domain-specific visualisations
 > The `#custom` slot (for action-form modal fields, §2.13) and the `#custom-section`
 > slot (for show-page sections) are independent — a host that needs both provides both.
 
+#### Registering instead of forwarding (1.13.0)
+
+A slot has to be forwarded by whatever renders the page, which means a host page
+per portal whose only job is passing it down. Register the components once
+instead:
+
+```ts
+createDynamicUI({
+  customComponents: { TeethSelector, TeethChart },
+})
+```
+
+`DynamicFormInput` and `DynamicShowComponent` then resolve them directly, so a
+screen carrying a custom widget can be a plain resolved page (§10) with no host
+wrapper at all.
+
+- A slot still **wins** where one is given, so this is additive.
+- Lookup ignores case and separators: `TeethChart`, `teeth-chart` and
+  `teeth_chart` are one key. Worth knowing, because a spelling mismatch renders
+  **nothing** and an absent custom component looks exactly like a field the
+  schema chose to omit.
+- In the Nuxt layer, provide `$dynamicUiCustomComponents` from a plugin — the
+  same seam as `$dynamicUiHttp`. It is read lazily, because layer plugins run
+  before host plugins.
+
 ### 6.3 ShowField (a labelled value)
 
 ```jsonc
