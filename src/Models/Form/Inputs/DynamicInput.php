@@ -61,9 +61,15 @@ class DynamicInput implements Arrayable, JsonSerializable {
             'type'        => $this->type,
             'value'       => $this->value,
             'placeholder' => $this->placeholder ?? $this->label,
-            'required'    => $this->required,
             'colSpan'     => $this->colSpan,
         ];
+
+        // A non-required field omits `required` rather than sending `false` — the
+        // frontend only ever tests it for truthiness, so absence is the same answer.
+        if ($this->required)
+        {
+            $data['required'] = true;
+        }
 
         // Only advertise `disabled` when set, so most fields stay free of the key.
         if ($this->disabled)

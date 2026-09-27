@@ -107,6 +107,18 @@ class FalsyValueTest extends TestCase
         }
     }
 
+    #[Test]
+    public function a_non_required_field_omits_required(): void
+    {
+        // NUXT_INTEGRATION.md §2: `required` is OMITTED when false. Until v1.15.1 the
+        // docblock promised this while the code still emitted `'required' => false`.
+        $optional = DynamicInput::text('nickname', 'Nickname')->optional()->toArray();
+        $this->assertArrayNotHasKey('required', $optional);
+
+        $required = DynamicInput::text('name', 'Name')->toArray();
+        $this->assertTrue($required['required']);
+    }
+
     // -----------------------------------------------------------------------
     // Classes that already filtered on `!== null` — regression guards
     // -----------------------------------------------------------------------

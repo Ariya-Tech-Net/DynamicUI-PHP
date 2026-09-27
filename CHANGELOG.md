@@ -11,6 +11,22 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.15.1] — 2026-09-28
+
+**Patch.** Pairs with `@ariyatech/dynamic-ui` **1.15.1**.
+
+### Fixed
+
+- **A non-required field omits `required` again, as documented.** `DynamicInput::toArray()`
+  said it did — and `NUXT_INTEGRATION.md` §2 promises it ("OMITTED when false") — but the
+  code emitted `'required' => false` unconditionally. The key now appears only when the
+  field is required. The frontend tests `required` for truthiness only, so rendering is
+  unchanged; what changes is the payload, which any host test asserting the documented
+  shape (e.g. a repeatable built from `->optional()` inputs) was catching. Covered by
+  `FalsyValueTest::a_non_required_field_omits_required`.
+
+---
+
 ## [v1.15.0] — 2026-09-27
 
 **Minor.** Pairs with `@ariyatech/dynamic-ui` **1.15.0**, which renders it.
