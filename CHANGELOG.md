@@ -11,6 +11,24 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.15.0] — 2026-09-27
+
+**Minor.** Pairs with `@ariyatech/dynamic-ui` **1.15.0**, which renders it.
+
+### Added
+
+- **`TableColumn::image($key, editable: true)`** — the avatar beside a value is an
+  upload target, emitted as `image_editable: true` (§3.6). Replaces the pattern of a
+  separate `imageCell()` column repeating the picture just so it could be changed:
+
+      TableColumn::text('name', $label)->image('profile_url', editable: true)
+
+  The upload arrives at `editableUrl` as `column = profile_url`, exactly as from an
+  editable image cell, so the endpoint needs no change. The flag is omitted when
+  false. The contract doc's copies are re-mirrored.
+
+---
+
 ## [v1.14.0] — 2026-09-26
 
 **Minor.** Pairs with `@ariyatech/dynamic-ui` **1.14.0** (which fixes 404s reaching

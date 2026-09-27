@@ -59,6 +59,14 @@ class TableColumn implements Arrayable
 
     private ?string $image_key;
 
+    /**
+     * The `image_key` thumbnail beside the value is itself an upload target
+     * ({@see image()} with `editable: true`). Separate from `editable`, which is the
+     * VALUE's editor: a name column can take a new avatar without its name becoming
+     * a text box.
+     */
+    public ?bool $image_editable = null;
+
     public function __construct(
         ?string                   $search_key = null,
         ?string                   $display_name = null,
@@ -241,9 +249,9 @@ class TableColumn implements Arrayable
      * NOT the same thing as {@see image()}, and the difference has bitten people:
      * `->image('photo_url')` hangs a small avatar BESIDE a text cell's value (a name
      * column with a face next to it), and leaves the cell itself text — so adding
-     * `->editable()` to one of those gives you a text box over the URL and a thumbnail
-     * that does nothing when clicked. This is the one that makes the cell ITSELF the
-     * image. Pass `$image_key` when the URL lives under a different row key than the
+     * `->editable()` to one of those makes the NAME editable, not the picture. For an
+     * editable avatar beside the name use `->image('photo_url', editable: true)`;
+     * this is the one that makes the cell ITSELF the image. Pass `$image_key` when the URL lives under a different row key than the
      * column's own.
      *
      * `type` stays String, so the column keeps an ordinary filter control and sorts
@@ -311,12 +319,21 @@ class TableColumn implements Arrayable
      * Hang a small thumbnail BESIDE this cell's value, read from `$image_key` on the
      * row — a name column with the person's face next to it.
      *
-     * The cell stays what it was. To make the cell ITSELF a picture (and, with
-     * `->editable()`, an upload target), use {@see imageCell()} instead.
+     * The cell stays what it was. Pass `editable: true` and clicking the thumbnail
+     * uploads a replacement to the table's {@see DynamicTable::editableUrl()}, posted
+     * as `{ id, column: $image_key, value: <file> }` — the same request an editable
+     * {@see imageCell()} makes, so one endpoint serves both. That is the way to let a
+     * user change an avatar WITHOUT a second column holding the same picture:
+     *
+     *   TableColumn::text('name', trans('admin::table.name'))
+     *       ->image('profile_url', editable: true)
+     *
+     * The name itself stays read-only unless the column is also `->editable()`.
      */
-    public function image(string $image_key) : self
+    public function image(string $image_key, bool $editable = false) : self
     {
         $this->image_key = $image_key;
+        $this->image_editable = $editable ?: null; // null ⇒ stripped from the payload
 
         return $this;
     }

@@ -1372,10 +1372,36 @@ already has. On the PHP side that is `TableColumn::imageCell('avatar', $label)`,
 > **`->image($key)` is a different feature, and mixing them up is the usual reason an
 > image "isn't editable".** `TableColumn::text('name')->image('photo_url')` hangs a
 > small avatar **beside a text cell** and leaves the cell text — so adding `->editable()`
-> to it gives a text box over the name and a thumbnail that ignores clicks, because
-> `display_type` never became `"image"`. `imageCell()` is the one that makes the cell
-> itself the picture. The two compose: `imageCell('avatar', $label, 'avatar_url')` reads
-> the URL from a different row key than the column's own.
+> to it makes the NAME editable, not the picture, because `display_type` never became
+> `"image"`. `imageCell()` is the one that makes the cell itself the picture. The two
+> compose: `imageCell('avatar', $label, 'avatar_url')` reads the URL from a different
+> row key than the column's own.
+
+#### An editable avatar beside the value (`image_editable`)
+
+To change the picture **without** a second column showing it again, make the avatar
+beside the name the upload target:
+
+```jsonc
+{
+  "search_key": "name",
+  "display_key": "name",
+  "type": "string",
+  "image_key": "profile_url",   // the avatar beside the name
+  "image_editable": true        // ⇒ click the avatar to upload a replacement
+}
+```
+
+PHP: `TableColumn::text('name', $label)->image('profile_url', editable: true)`.
+
+- It uploads exactly as an image cell does (below), naming **`image_key`** as the
+  column: `id=42&column=profile_url&value=<file>`. So an endpoint that already accepted
+  an avatar column accepts this unchanged.
+- It is independent of `editable`, which stays the VALUE's editor: the name is not a
+  text box unless the column is also `editable`.
+- It needs the table's `editableUrl` like every in-place write; without one the avatar
+  renders as a plain picture. A row with no avatar yet shows a placeholder that is
+  itself the upload button.
 
 - **Which key holds the URL** — `image_key` when the column declares one (so
   `->image('avatar_url')` keeps pointing where it always did), otherwise the column's

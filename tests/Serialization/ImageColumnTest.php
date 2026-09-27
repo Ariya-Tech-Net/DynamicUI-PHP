@@ -71,4 +71,23 @@ class ImageColumnTest extends TestCase
         $this->assertSame(DynamicInputTypes::String, $column['display_type']);
         $this->assertSame('photo_url', $column['image_key']);
     }
+
+    #[Test]
+    public function an_avatar_beside_the_value_can_be_the_upload_target(): void
+    {
+        // The editable avatar with no second column: the name stays text and stays
+        // read-only (`editable` is the VALUE's editor), only the picture uploads.
+        $column = TableColumn::text('name', 'Name')->image('profile_url', editable: true)->toArray();
+
+        $this->assertTrue($column['image_editable']);
+        $this->assertSame('profile_url', $column['image_key']);
+        $this->assertSame(DynamicInputTypes::String, $column['display_type']);
+        $this->assertArrayNotHasKey('editable', $column);
+    }
+
+    #[Test]
+    public function a_read_only_avatar_does_not_emit_the_flag(): void
+    {
+        $this->assertArrayNotHasKey('image_editable', TableColumn::text('name')->image('photo_url')->toArray());
+    }
 }
