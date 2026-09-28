@@ -11,6 +11,13 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.16.1] — 2026-09-28
+
+**Patch.** No code changed here; version alignment only. Pairs with
+`@ariyatech/dynamic-ui` **1.16.1**, which drops `<DynamicErrorPage>`'s `logo` prop.
+
+---
+
 ## [v1.16.0] — 2026-09-28
 
 **Minor.** No code changed here; version alignment only. Pairs with
