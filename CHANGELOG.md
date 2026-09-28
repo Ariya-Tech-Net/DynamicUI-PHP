@@ -11,6 +11,15 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.16.0] — 2026-09-28
+
+**Minor.** No code changed here; version alignment only. Pairs with
+`@ariyatech/dynamic-ui` **1.16.0**, which stops a failed dynamic-page resolve from
+tearing down the whole app (renders `<DynamicErrorPage>` in place instead of a fatal
+`error.vue` takeover) and gives that error page a clearer logo/icon treatment.
+
+---
+
 ## [v1.15.1] — 2026-09-28
 
 **Patch.** Pairs with `@ariyatech/dynamic-ui` **1.15.1**.
