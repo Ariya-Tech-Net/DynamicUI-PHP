@@ -3,6 +3,7 @@
 namespace AriyaTech\DynamicUI\Models\Show;
 
 use AriyaTech\DynamicUI\enums\BadgeColor;
+use AriyaTech\DynamicUI\enums\OnlineStatus;
 use AriyaTech\DynamicUI\enums\ShowFieldType;
 use Illuminate\Contracts\Support\Arrayable;
 
@@ -25,6 +26,8 @@ class ShowColumn implements Arrayable {
         public ?string       $emitName = null,       // tap ⇒ emit this event with the raw cell value
         public ?string       $currency = null,       // currency code for money cells
         public ?int          $max = null,            // star count for a rating cell
+        public ?string       $statusKey = null,      // row key for a presence dot beside the cell
+        public ?array        $statusLabels = null,   // status => label for that dot
     )
     {
         if ($this->type === ShowFieldType::Money && $this->currency === null)
@@ -93,6 +96,20 @@ class ShowColumn implements Arrayable {
         return $this;
     }
 
+    /**
+     * Put a presence dot before each cell, read from `$statusKey` on the row — an
+     * {@see OnlineStatus} value or a boolean. The same add-on as
+     * {@see \AriyaTech\DynamicUI\Models\Table\TableColumn::onlineStatus()}.
+     *
+     * @param array<string, string> $labels status => label, merged over the defaults
+     */
+    public function onlineStatus(string $statusKey, array $labels = []): self
+    {
+        $this->statusKey = $statusKey;
+        $this->statusLabels = array_merge(OnlineStatus::labels(), $labels);
+        return $this;
+    }
+
     /** Override the currency shown for a money cell (defaults to the app currency). */
     public function currency(string $currency): self
     {
@@ -111,6 +128,8 @@ class ShowColumn implements Arrayable {
             'emitName'     => $this->emitName,
             'currency'     => $this->currency,
             'max'          => $this->max,
+            'status_key'    => $this->statusKey,
+            'status_labels' => $this->statusLabels,
         ], fn($v) => $v !== null);
     }
 }

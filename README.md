@@ -813,6 +813,28 @@ TableColumn::toggle('is_active', 'Active', link: '/admin/users/:id/toggle');
 Both change only the **renderer**, never `type` — so a rating column still filters and
 sorts as a number, and a toggle keeps its Yes/No filter dropdown.
 
+### Online status beside a value
+
+Like `->image()`, `->onlineStatus()` decorates the column or field it's called on —
+the dot sits next to the name, not in a column of its own:
+
+```php
+TableColumn::text('name', 'Name')
+    ->image('photo_url')              // avatar…
+    ->onlineStatus('online_status');  // …with the dot on its corner (row key)
+
+ShowField::text('Name', $user->name)->onlineStatus($user->is_online);          // true ⇒ online
+ShowColumn::make('name', 'Name')->onlineStatus('online_status');               // inside a TableSection
+DynamicShow::make($user->name, icon: $user->photo_url)->onlineStatus('away');  // on the header avatar
+
+// Presence from a timestamp: ≤5 min ⇒ online, ≤30 min ⇒ away, else offline.
+'online_status' => OnlineStatus::fromLastSeen($user->last_seen_at)->value,
+```
+
+A pinging green (online) / yellow (away) / red (busy) dot, or a still gray one
+(offline). Labels are translated (`dynamic-ui::status.*`); override some with
+`->onlineStatus('online_status', ['online' => 'In class'])`.
+
 The toggle is interactive. Given a `link`, the cell POSTs `{ value: <new> }` there itself
 (`:id` substituted from the row), so it persists with no host wiring — the same deal the
 delete action gets. Without a link it emits `toggleChanged` for the host to handle. The
@@ -1667,6 +1689,7 @@ Four lines, and the whole resource is routable with no frontend change at all.
 | A drag-sortable list (submits `id` + `index`) | `OrderableListInput::make()->fromModels(...)` |
 | A star rating / free-text chips / a slider / a signature | `RatingInput::` / `TagsInput::` / `RangeInput::` / `SignatureInput::` |
 | Stars in a table cell (3 gold, 2 gray)        | `TableColumn::rating('score', max: 5)` |
+| An online/away/busy/offline dot by a name     | `->onlineStatus('online_status')` on the column / field / show |
 | A flippable switch in a table cell            | `TableColumn::toggle('is_active', link: '/admin/users/:id/toggle')` |
 | A searchable/sortable index table             | extend `SearchableModel`, implement `table()` |
 | One table column                              | `TableColumn::text()` / `::select()` / `::badge()` / `::actions()` |

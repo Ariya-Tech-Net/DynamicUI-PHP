@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI\Models\Show;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\enums\OnlineStatus;
 use AriyaTech\DynamicUI\Models\Show\Sections\KeyValueSection;
 use AriyaTech\DynamicUI\Models\Show\Sections\ShowSection;
 use AriyaTech\DynamicUI\Support\DevMode;
@@ -39,6 +40,12 @@ class DynamicShow implements Arrayable, JsonSerializable {
 
     private ?ShowTab $defaultTab = null;
 
+    /** Presence shown on the header avatar ({@see onlineStatus()}). */
+    private ?string $status = null;
+
+    /** @var array<string, string>|null */
+    private ?array $statusLabels = null;
+
     public function __construct(
         public string                  $title,
         public ?string                 $subtitle = null,
@@ -64,6 +71,23 @@ class DynamicShow implements Arrayable, JsonSerializable {
     public function background(?string $background): self
     {
         $this->background = $background;
+        return $this;
+    }
+
+    /**
+     * A presence dot on the header avatar (or beside the title when the page has no
+     * `icon`) — the person this page is about, online or not:
+     *
+     *   DynamicShow::make($user->name, icon: $user->photo_url)->onlineStatus($user->is_online)
+     *
+     * `$status` is an {@see OnlineStatus}, its value, or a boolean.
+     *
+     * @param array<string, string> $labels status => label, merged over the defaults
+     */
+    public function onlineStatus(mixed $status, array $labels = []): self
+    {
+        $this->status = OnlineStatus::fromValue($status)->value;
+        $this->statusLabels = array_merge(OnlineStatus::labels(), $labels);
         return $this;
     }
 
@@ -146,6 +170,8 @@ class DynamicShow implements Arrayable, JsonSerializable {
             'subtitle' => $this->subtitle,
             'icon'     => LucideIcons::nameOf($this->icon),
             'background' => $this->background,
+            'status'   => $this->status,
+            'status_labels' => $this->statusLabels,
             'actions'  => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
             'tabs'     => array_map(fn (ShowTab $t) => $t->toArray(), $this->tabs),
         ], fn ($v) => $v !== null);

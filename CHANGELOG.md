@@ -11,6 +11,23 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [Unreleased]
+
+**Minor.** Pairs with `@ariyatech/dynamic-ui` (the `<OnlineStatusDot>` renderer).
+
+### Added
+
+- **`->onlineStatus()` — a presence dot beside a value**, the way `->image()`
+  adds an avatar: on `TableColumn` (`->onlineStatus('online_status')`, a row
+  key — the dot sits on the avatar's corner), `ShowColumn` (a row key),
+  `ShowField` and `DynamicShow` (the value itself — the header dot sits on the
+  page avatar). A pinging green (online) / yellow (away) / red (busy) dot, or a
+  still gray one (offline). New `OnlineStatus` enum with `fromValue()`
+  (booleans, `1`/`0`, `idle`/`dnd`), `fromLastSeen($time, $onlineMinutes = 5,
+  $awayMinutes = 30)` and translated `labels()` (`lang/{en,ar}/status.php`),
+  sent as `status_labels`; pass `$labels` to override some. NUXT_INTEGRATION.md
+  §6.0.1.
+
 ## [v1.16.1] — 2026-09-28
 
 **Patch.** No code changed here; version alignment only. Pairs with

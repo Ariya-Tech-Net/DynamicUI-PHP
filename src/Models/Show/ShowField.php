@@ -5,6 +5,7 @@ namespace AriyaTech\DynamicUI\Models\Show;
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\BadgeColor;
 use AriyaTech\DynamicUI\enums\LucideIcons;
+use AriyaTech\DynamicUI\enums\OnlineStatus;
 use AriyaTech\DynamicUI\enums\ShowFieldType;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
@@ -33,6 +34,8 @@ class ShowField implements Arrayable, JsonSerializable {
         public ?int                    $colSpan = 1,
         public ?string                 $currency = null, // currency code when type = money
         public ?int                    $max = null,      // star count when type = rating
+        public ?string                 $status = null,       // presence dot beside the value ({@see onlineStatus()})
+        public ?array                  $statusLabels = null, // status => label for that dot
     )
     {
     }
@@ -155,6 +158,24 @@ class ShowField implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * Put a presence dot before this field's value — pinging green (online), yellow
+     * (away) or red (busy), or still gray (offline):
+     *
+     *   ShowField::text(trans('admin::show.name'), $user->name)->onlineStatus($user->is_online)
+     *
+     * `$status` is an {@see OnlineStatus}, its value, or a boolean; it is normalised
+     * here so the payload always carries one of the four.
+     *
+     * @param array<string, string> $labels status => label, merged over the defaults
+     */
+    public function onlineStatus(mixed $status, array $labels = []): self
+    {
+        $this->status = OnlineStatus::fromValue($status)->value;
+        $this->statusLabels = array_merge(OnlineStatus::labels(), $labels);
+        return $this;
+    }
+
     public function colSpan(int $colSpan): self
     {
         $this->colSpan = $colSpan;
@@ -186,6 +207,8 @@ class ShowField implements Arrayable, JsonSerializable {
             'href'     => $this->href,
             'colSpan'  => $this->colSpan,
             'currency' => $this->currency,
+            'status'   => $this->status,
+            'status_labels' => $this->statusLabels,
         ], fn($v) => $v !== null);
     }
 }

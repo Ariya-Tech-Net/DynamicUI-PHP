@@ -850,6 +850,8 @@ rejects.
   },
   "card_slot": "title",                 // cards view only — where this column lands (§3.4)
   "max": 5,                             // display_type "rating" — star count
+  "status_key": "online_status",        // presence dot beside the value, from this row key (§6.0.1)
+  "status_labels": { "online": "Online", "offline": "Offline" }, // that dot's tooltip
   "editable": true                      // this cell can be edited in place (§3.5)
 }
 ```
@@ -867,6 +869,11 @@ Rendering rules:
     colour — a rating is a universal gold-star convention, and tinting it with the
     brand reads as decoration rather than a score. `type` stays `number`, so the
     column still filters and sorts as a number.
+  - `status_key` present → a **presence dot** beside the value, read from
+    `row[status_key]` — on the bottom corner of the `image_key` avatar when the
+    column has one, else just before the value. It decorates ANY column (the name,
+    usually) exactly as `image_key` does, and never changes how the value itself
+    renders. See §6.0.1 for the values, colours and labels.
   - `display_type: "image"` → a thumbnail, read from `image_key` when the column
     declares one and from `display_key` otherwise. Click to view it full size; add
     `editable` and clicking uploads a replacement instead (§3.6). `type` stays
@@ -1463,6 +1470,8 @@ interface TableColumn {
   badge_colors?: Record<string, BadgePair>;   // optional per-value pairs (status badges)
   card_slot?: CardSlot;                       // cards view only (§3.4)
   max?: number;                               // display_type "rating" — star count
+  status_key?: string;                        // presence dot beside the value (§6.0.1)
+  status_labels?: Record<string, string>;     // value → label for that dot
   editable?: boolean;                         // inline editing (§3.5)
 }
 
@@ -1598,6 +1607,40 @@ or the URL:
 ```php
 ShowTab::make('overview', trans('customer::show.overview'), LucideIcons::User)
 DynamicShow::make($tenant->name, trans('tenant::show.tenant'), $tenant->logo_url)
+```
+
+### 6.0.1 Presence dot (`status` / `status_key`)
+
+A small dot hung **beside** a value to say whether that person is online — the same
+add-on everywhere, built by `->onlineStatus()` on the thing it decorates:
+
+| Where                         | Payload key                    | Dot sits              |
+|-------------------------------|--------------------------------|-----------------------|
+| table / card / tree column    | `status_key` (row key)         | on the `image_key` avatar's corner, else before the value (§3.1) |
+| show-table column (§6.2)      | `status_key` (row key)         | before the cell value |
+| show field (§6.3)             | `status` (the value itself)    | before the value      |
+| show page header              | `status` (the value itself)    | on the header avatar's corner, else before the title |
+
+| Value                               | Dot                    |
+|-------------------------------------|------------------------|
+| `online` (or `true`, `1`, `active`) | green, **pinging**     |
+| `away` (or `idle`)                  | yellow, **pinging**    |
+| `busy` (or `dnd`)                   | red, **pinging**       |
+| `offline`, `false`, `0`, `null`, anything else | gray, still |
+
+Anything unrecognised reads as **offline** rather than rendering nothing, so a boolean
+`is_online` flag works without conversion. Fixed traffic-light colours, not the brand
+(a pink "online" dot reads as decoration); the ping honours `prefers-reduced-motion`.
+The dot's tooltip is `status_labels[<raw value>]`, else `status_labels[<status>]`,
+else the host's `ui.status_<status>` translation, else English — the backend sends
+`status_labels` translated for the request's locale.
+
+```php
+TableColumn::text('name', 'Name')->image('photo_url')->onlineStatus('online_status');
+ShowField::text('Name', $user->name)->onlineStatus($user->is_online);
+DynamicShow::make($user->name, icon: $user->photo_url)->onlineStatus($user->is_online);
+// a row value from a timestamp: ≤5 min ⇒ online, ≤30 min ⇒ away, else offline
+'online_status' => OnlineStatus::fromLastSeen($user->last_seen_at)->value,
 ```
 
 ### 6.1 ShowTab
@@ -1786,6 +1829,8 @@ wrapper at all.
   "badge": { "background_color": "#DCFCE7", "text_color": "#166534" }, // when type = badge
   "href": "https://…",               // when type = link
   "currency": "SP",                  // when type = money — append to the formatted amount
+  "status": "online",                // presence dot before the value (§6.0.1), OMITTED when unset
+  "status_labels": { "online": "Online" }, // that dot's tooltip
   "colSpan": 1
 }
 ```

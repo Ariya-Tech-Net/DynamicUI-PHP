@@ -6,6 +6,7 @@ use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\BadgeColor;
 use AriyaTech\DynamicUI\enums\CardSlot;
 use AriyaTech\DynamicUI\enums\DynamicInputTypes;
+use AriyaTech\DynamicUI\enums\OnlineStatus;
 use AriyaTech\DynamicUI\Models\SearchableModel;
 use Illuminate\Contracts\Support\Arrayable;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -51,6 +52,12 @@ class TableColumn implements Arrayable
 
     /** Star count when display_type is Rating. */
     public ?int $max = null;
+
+    /** Row key holding the presence shown beside the value ({@see onlineStatus()}). */
+    public ?string $status_key = null;
+
+    /** status => label for that presence dot's tooltip. */
+    public ?array $status_labels = null;
 
     /** This cell can be edited in place (needs DynamicTable::editableUrl()). */
     public ?bool $editable = null;
@@ -334,6 +341,32 @@ class TableColumn implements Arrayable
     {
         $this->image_key = $image_key;
         $this->image_editable = $editable ?: null; // null ⇒ stripped from the payload
+
+        return $this;
+    }
+
+    /**
+     * Hang a presence dot BESIDE this cell's value, read from `$status_key` on the row
+     * — on the corner of the {@see image()} avatar when the column has one, else just
+     * before the value. Green (online), yellow (away) and red (busy) ping; gray
+     * (offline) stays still. Like `image()` it decorates the column it is called on,
+     * so the dot sits next to the name rather than in a column of its own:
+     *
+     *   TableColumn::text('name', trans('admin::table.name'))
+     *       ->image('profile_url')
+     *       ->onlineStatus('online_status')
+     *
+     * The row value is an {@see OnlineStatus} value or a plain boolean (true ⇒ online),
+     * so an existing `is_online` flag works as-is; from a timestamp, send
+     * `OnlineStatus::fromLastSeen($row->last_seen_at)->value`. Labels (the dot's
+     * tooltip) follow the request's locale; `$labels` overrides some of them.
+     *
+     * @param array<string, string> $labels status => label, merged over the defaults
+     */
+    public function onlineStatus(string $status_key, array $labels = []) : self
+    {
+        $this->status_key = $status_key;
+        $this->status_labels = array_merge(OnlineStatus::labels(), $labels);
 
         return $this;
     }
