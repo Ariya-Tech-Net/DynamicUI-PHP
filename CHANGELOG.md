@@ -11,6 +11,14 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.18.1] — 2026-09-30
+
+**No code changed; version alignment** with `@ariyatech/dynamic-ui` 1.18.1, which fixes
+the presence dot (`->onlineStatus()`) not rendering on a `has_action` column — the usual
+host for it, a name that links to its show page.
+
+---
+
 ## [v1.18.0] — 2026-09-30
 
 **No code changed; version alignment** with `@ariyatech/dynamic-ui` 1.18.0, whose
