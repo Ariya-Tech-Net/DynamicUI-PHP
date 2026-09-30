@@ -11,6 +11,21 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.18.0] — 2026-09-30
+
+**No code changed; version alignment** with `@ariyatech/dynamic-ui` 1.18.0, whose
+`pageResolveUrl`/`platformUrl` lost their defaults — unset now means the frontend
+never calls them. `dynamic-ui.pages.route` and `dynamic-ui.platform.public_route` keep
+their Laravel defaults; a host serving them must now set the matching
+`NUXT_PUBLIC_DYNAMIC_UI_*` env var on the Nuxt side.
+
+### Changed
+
+- `NUXT_INTEGRATION.md` §10/§11 and the wiki re-synced with the Nuxt copy (they had
+  drifted since 1.16.0's in-place error page).
+
+---
+
 ## [v1.17.0] — 2026-09-30
 
 **Minor.** Pairs with `@ariyatech/dynamic-ui` (the `<OnlineStatusDot>` renderer).

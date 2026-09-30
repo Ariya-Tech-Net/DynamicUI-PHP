@@ -38,9 +38,10 @@ redeploy.
      │◄────────────────────┤    → DynamicShowComponent
 ```
 
-If the resolver has nothing, Laravel answers **404** and Nuxt raises
-`createError({ statusCode: 404 })` — so your own `error.vue` renders, with a real
-status code on the response.
+If the resolver has nothing, Laravel answers **404** and Nuxt renders
+`<DynamicErrorPage>` **in place** — the route's own layout stays mounted, only its
+content changes — with the real status code still set on the response. Not a fatal
+`error.vue` takeover: that would unmount the whole app just to say "not found".
 
 ---
 
@@ -243,19 +244,19 @@ or emit to. Write a thin page around the renderer instead:
 
 ```vue
 <script setup lang="ts">
-import { DynamicPageComponent, useDynamicPage } from '@ariyatech/dynamic-ui'
+import { DynamicErrorPage, DynamicPageComponent, useDynamicPage } from '@ariyatech/dynamic-ui'
 
 const route = useRoute()
 const { page, state, resolvePage, reload } = useDynamicPage()
 
 await resolvePage('/api/dynamic-page', route.path)
-if (state.value.notFound) throw createError({ statusCode: 404, fatal: true })
 </script>
 
 <template>
-  <DynamicPageComponent :page="page" :reload="reload" @dynamic-emit="onAction">
+  <DynamicPageComponent v-if="page" :page="page" :reload="reload" @dynamic-emit="onAction">
     <template #custom="{ field }">…</template>
   </DynamicPageComponent>
+  <DynamicErrorPage v-else :status="state.notFound ? 404 : (state.status ?? 502)" @action="onAction" />
 </template>
 ```
 
@@ -273,9 +274,11 @@ backend outage looks exactly like every URL in your app having been deleted, whi
 page you will not enjoy debugging at 2am.
 
 Keeping the real status matters most for **401**. The resolver sits behind the same auth
-middleware as the pages it describes, so an expired session answers 401 — and your
-`error.vue` is what redirects to sign-in. Reported as a 502 it was indistinguishable from
-a dead server, and the user got "Bad Gateway" for having been logged out.
+middleware as the pages it describes, so an expired session answers 401 — and
+`<DynamicErrorPage>` renders a "sign in" button for it (`dynamicPageRoute({ loginPath })`
+says where that goes), not a redirect it fires itself. Reported as a 502 it was
+indistinguishable from a dead server, and the user got "Bad Gateway" for having been
+logged out.
 
 An unrecognised `type` also counts as "no page" — a newer backend deploying before
 the frontend is an ordinary state, and a 404 is a far better answer to it than a

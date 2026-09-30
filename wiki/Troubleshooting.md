@@ -181,8 +181,12 @@ that refreshes a token or reads a cookie on a 401 finds a context too.
 It surfaced on 401/403 rather than on a 404 because those are the statuses that reach that
 branch with the session already gone, which is also the second fault: a failed resolve was
 raised as **502** whatever the backend said. It now keeps its own status — any `400`–`599`
-passes through, and only a request that produced no usable status at all becomes a 502. Your `error.vue` can tell an expired session from a dead backend again, and
-redirect to sign-in on the first.
+passes through, and only a request that produced no usable status at all becomes a 502.
+
+**Since 1.16.0**, that status also no longer reaches your `error.vue` at all — a
+failed resolve renders `<DynamicErrorPage>` **in place** instead of a fatal takeover (see
+Dynamic-Pages.md), and it can tell an expired session ("sign in") from a dead backend
+("try again") on sight.
 
 ---
 
