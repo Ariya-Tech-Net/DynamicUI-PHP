@@ -20,10 +20,12 @@ test:
       - vendor/
 
   before_script:
-    - apt-get update -yqq && apt-get install -yqq git unzip libzip-dev
+    - apt-get update -yqq && apt-get install -yqq git unzip libzip-dev libpng-dev
     # ext-zip: BackupDatabaseToTelegram refuses to send an unencrypted dump when
     # a password is set, and that refusal is part of the suite.
-    - docker-php-ext-install zip
+    # ext-gd: UploadedFile::fake()->image() draws a real PNG, and the platform
+    # branding upload test uses it. Without gd it throws before the request.
+    - docker-php-ext-install zip gd
     - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
     - composer install --no-interaction --prefer-dist --no-progress
 
