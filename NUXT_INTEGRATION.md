@@ -798,6 +798,47 @@ rejects.
 
 ---
 
+### 2.18 Fill from the server (`fillActions`)
+
+A form may carry buttons that send its **current values** to an endpoint and fill
+the form with the answer — **nothing is saved**; the user reviews and submits as
+usual. The case it was built for is translation: fill the Arabic, press
+**Translate**, and the other languages fill in.
+
+```jsonc
+"fillActions": [                     // OMITTED when the form has none
+  { "label": "Translate", "url": "https://api…/admin/products/translate", "icon": "Languages" },
+  { "label": "Recalculate", "url": "…", "method": "PUT" }   // method OMITTED = POST
+]
+```
+
+```php
+DynamicForm::make($submitLink, '/products')
+    ->fillAction(FormFillAction::translate(route('admin.products.translate')))   // "Translate", Languages icon
+    ->fillAction('Suggest a description', route('admin.products.suggest'), LucideIcons::Sparkles);
+```
+
+**The request** is the same nested JSON body the submit sends
+(`{ "name_translations": { "ar": "…", "en": "" }, … }`), minus files — never
+multipart. No client-side validation runs first: a translator is exactly the
+endpoint called before the required English field has a value.
+
+**The response** is `{ "data": { … }, "message": "…" }`. `data` may be nested like
+the request or flat (`{ "name_translations[en]": "…" }`). The frontend walks it
+down until a path matches a field and writes that field whole (an array for a
+multi-select). **A path matching no field is ignored**, so the endpoint cannot add
+fields the schema never declared. Send back only what you changed; whatever is
+absent keeps its value. `message` is toasted (default "Form updated"); a 422 shows
+its errors inline like a failed submit.
+
+The buttons render in the form's **title row**, beside a second copy of the
+submit button (the foot keeps its own), so a long form can be saved or translated
+without scrolling. Neither appears in a modal form (`hideTitle`). One request at a
+time: the submit buttons and fill actions are disabled while any of them runs.
+
+Copy keys: `ui.filled` ("Form updated"), `ui.fill_failed` ("Could not fill the form.
+Please try again.").
+
 ## 3. Tables — the `DynamicTable` shape
 
 `indexTableData` returns:
@@ -3447,24 +3488,27 @@ Retry is offered only on a 5xx. The same 4xx request will fail the same way.
 
 ### 13.3 Copy keys
 
-All optional — each falls back to the built-in English below.
+All optional — each falls back to the built-in English below. Since 1.19 the keys are
+`ui.error_page.*` (they were `ui.error.*`, which collides with the `ui.error` toast string
+every host already defines, so vue-i18n could never resolve them); the old `ui.error.*`
+key is still read as a second choice.
 
 | Key | Default |
 |---|---|
-| `ui.error.not_found_title` | Page not found |
-| `ui.error.not_found_message` | The page you are looking for does not exist, or it has been moved. |
-| `ui.error.forbidden_title` | You do not have access |
-| `ui.error.forbidden_message` | Your account does not have permission to view this page… |
-| `ui.error.session_expired_title` | Your session has expired |
-| `ui.error.session_expired_message` | Please sign in again to continue. |
-| `ui.error.offline_title` | Service unavailable |
-| `ui.error.offline_message` | We could not reach the server. This is usually temporary… |
-| `ui.error.generic_title` | Something went wrong |
-| `ui.error.generic_message` | An unexpected error occurred… |
-| `ui.error.go_home` | Go to the home page |
-| `ui.error.retry` | Try again |
-| `ui.error.sign_in` | Sign in |
-| `ui.error.details` | Technical details |
+| `ui.error_page.not_found_title` | Page not found |
+| `ui.error_page.not_found_message` | The page you are looking for does not exist, or it has been moved. |
+| `ui.error_page.forbidden_title` | You do not have access |
+| `ui.error_page.forbidden_message` | Your account does not have permission to view this page… |
+| `ui.error_page.session_expired_title` | Your session has expired |
+| `ui.error_page.session_expired_message` | Please sign in again to continue. |
+| `ui.error_page.offline_title` | Service unavailable |
+| `ui.error_page.offline_message` | We could not reach the server. This is usually temporary… |
+| `ui.error_page.generic_title` | Something went wrong |
+| `ui.error_page.generic_message` | An unexpected error occurred… |
+| `ui.error_page.go_home` | Go to the home page |
+| `ui.error_page.retry` | Try again |
+| `ui.error_page.sign_in` | Sign in |
+| `ui.error_page.details` | Technical details |
 
 ---
 

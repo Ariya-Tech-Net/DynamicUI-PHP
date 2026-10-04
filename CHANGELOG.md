@@ -11,6 +11,25 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.19.0] — 2026-10-04
+
+**Minor.** Pairs with `@ariyatech/dynamic-ui` **1.19.0** (fill actions in the form's title row).
+
+### Added
+
+- **`DynamicForm::fillAction()` + `FormFillAction`** — a button beside the submit that
+  sends the current values to an endpoint and fills the form with its answer, without
+  saving (NUXT_INTEGRATION.md §2.18). `FormFillAction::translate($url)` carries the
+  package's own "Translate" label (`lang/{en,ar}/form.php`) and the Languages icon.
+  Serialized as `fillActions`, omitted when empty. Covered by `FormFillActionTest`.
+
+### Changed
+
+- `NUXT_INTEGRATION.md` §13.3: the error page's copy keys are `ui.error_page.*` (mirrors
+  the Nuxt layer's fix).
+
+---
+
 ## [v1.18.1] — 2026-09-30
 
 **No code changed; version alignment** with `@ariyatech/dynamic-ui` 1.18.1, which fixes

@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI\Models\Form;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
 use AriyaTech\DynamicUI\enums\FormMethods;
+use AriyaTech\DynamicUI\enums\LucideIcons;
 use AriyaTech\DynamicUI\Support\DevMode;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
@@ -41,6 +42,8 @@ class DynamicForm implements Arrayable, JsonSerializable {
     public ?string $actionButtonTitle;
     /** Hex colour or image URL painted behind the form (§2.16); null ⇒ default surface. */
     public ?string $background = null;
+    /** @var array<int, FormFillAction> "fill from the server" buttons beside the submit (§2.18) */
+    public array $fillActions = [];
 
     public function __construct(
         string       $submitLink,
@@ -125,6 +128,23 @@ class DynamicForm implements Arrayable, JsonSerializable {
     public function actionButton(?string $title): self
     {
         $this->actionButtonTitle = $title;
+        return $this;
+    }
+
+    /**
+     * A button beside the submit that sends the current values to an endpoint and
+     * fills the form with its answer, without saving (§2.18) — e.g. translate the
+     * Arabic into the other languages:
+     *
+     *   ->fillAction(FormFillAction::translate(route('admin.products.translate')))
+     *   ->fillAction('Suggest a description', route('admin.products.suggest'), LucideIcons::Sparkles)
+     */
+    public function fillAction(FormFillAction|string $action, ?string $url = null, ?LucideIcons $icon = null): self
+    {
+        $this->fillActions[] = $action instanceof FormFillAction
+            ? $action
+            : FormFillAction::make($action, (string) $url, $icon);
+
         return $this;
     }
 
@@ -240,6 +260,12 @@ class DynamicForm implements Arrayable, JsonSerializable {
         if ($this->background !== null)
         {
             $data['background'] = $this->background;
+        }
+
+        // Omitted when none, like `background`.
+        if ($this->fillActions !== [])
+        {
+            $data['fillActions'] = array_map(fn (FormFillAction $action) => $action->toArray(), $this->fillActions);
         }
 
         return $data;
