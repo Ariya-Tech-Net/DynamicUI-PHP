@@ -20,6 +20,9 @@ Pairs with `@ariyatech/dynamic-ui` 1.20.0. Contract: NUXT_INTEGRATION.md §2.1, 
 
 ### Added
 
+- **Kurdish (Sorani) translations** for the package's own strings — the settings screen,
+  the UI theme names and descriptions, the backup screen, presence labels and the
+  "Translate" fill action. A Kurdish panel showed them in English before.
 - **`LucideIcons::EAGER` and `->isEager()`** — the 50 icon names the frontend (1.20.0)
   bundles and draws instantly; every other case is lazy-loaded on first use. Prefer an
   eager name in the sidebar and row actions, which are on every screen.
