@@ -11,6 +11,68 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.20.0] — 2026-10-15
+
+Server-selected UI themes and the ui-settings rename, quick search and "show all" for
+tables, field hints / prefixes / card-picker selects, `HasAvatar`, and the eager icon list.
+Pairs with `@ariyatech/dynamic-ui` 1.20.0. Contract: NUXT_INTEGRATION.md §2.1, §2.2, §3.3,
+§3.8, §3.9, §4, §11.2, §11.11.
+
+### Added
+
+- **`LucideIcons::EAGER` and `->isEager()`** — the 50 icon names the frontend (1.20.0)
+  bundles and draws instantly; every other case is lazy-loaded on first use. Prefer an
+  eager name in the sidebar and row actions, which are on every screen.
+- **`DynamicTable::quickSearch()`** (and `ResourceTable::quickSearch()`) — a search box in
+  the frontend's page header (§3.9). `TableFilter` matches `search` with an escaped
+  `LIKE %term%`, OR-ed across the searchable text columns in its own where-group, so it
+  ANDs with column filters. Ignored by tables that did not opt in.
+- **`ColumnAction::tooltip()`** — hover text for an icon-only row action.
+- **`DynamicInput::helper()`, `prefix()`, `suffix()`** (§2.1) — a hint under the field and
+  fixed text inside the box ("USD", "kg"); display only, omitted when unset.
+- **`SelectInput::display()` / `cards()`** and `SelectInputValue`'s `description` (§2.2) —
+  draw a single static choice as cards. The settings screen's UI-theme select uses
+  `display('ui-theme')`, with a one-line description per theme (en / ar).
+- **`AriyaTech\DynamicUI\Concerns\HasAvatar`** — uploaded avatar URL, or a self-contained
+  SVG initials avatar on the platform's colour: the ui-settings palette, then the new
+  `dynamic-ui.avatar_color` (`DYNAMIC_UI_AVATAR_COLOR`), then the default panel indigo.
+  The colour is hex-validated before it reaches the SVG. Moved here from otlub.
+- `PlatformBrand::primaryColor()` — the picked palette's primary, without building the
+  whole platform payload.
+- **`DynamicPlatform::uiTheme()`** and the `uiTheme` key in the §11 payload — the
+  component look (`vibrant`, `soft`, `minimal`, `material`, `laravel`, `shadcn`, `fluent`;
+  `DynamicPlatform::UI_THEMES`). An unknown slug is dropped, so the frontend keeps its
+  default look.
+- **An "Interface style" select on the settings screen** (`theme.ui`, Theme tab), served
+  by `PlatformBrand` as `uiTheme`. Saving it answers `refresh: "platform"`, so the panel
+  repaints without a reload. Labels translated in `en` / `ar`.
+- A schema `select` may name its empty option's lang key (`empty`) and a lang array for
+  its labels (`options_lang`).
+- **`DynamicTable::allowShowAll(int $limit = 1000)`** (and `ResourceTable::showAllLimit()`)
+  — offers "All" in the frontend's rows-per-page select (§3.8). Emits `showAllLimit`;
+  `TableFilter` then accepts `per_page: 0` and serves up to `$limit` rows per page. Off by
+  default. A `0` from a table that did not opt in is now the default page of 20 instead of
+  `paginate(0)` (which fell back to the model's per-page).
+
+### Changed
+
+- **Textarea and text-editor fields span the full row by default** (`colSpan: 2`) unless
+  the schema set a width with `->colSpan()`.
+- **The settings screen's URLs moved from `platform-settings` to `ui-settings`:**
+  `GET {api_prefix}/ui-settings/form`, `PUT|POST {api_prefix}/ui-settings`, and the
+  frontend path / dynamic-page resolver `/ui-settings`. Route NAMES, the
+  `dynamic-ui.platform_settings` config key, the env names and the table are unchanged,
+  and a host that set `DYNAMIC_UI_PLATFORM_SETTINGS_PATH` keeps its own path. The public
+  brand endpoint stays `/api/platform`.
+- `PlatformSettingsWriter`'s safety net now checks every `select` against its own
+  options, not just the colour preset.
+
+### Fixed
+
+- **The settings screen's Theme tab could not be saved** unless both selects were set:
+  `SelectInput` is required by default, so the browser refused to submit while either
+  sat on its "default" option. The settings selects are now `->optional()`.
+
 ## [v1.19.0] — 2026-10-04
 
 **Minor.** Pairs with `@ariyatech/dynamic-ui` **1.19.0** (fill actions in the form's title row).

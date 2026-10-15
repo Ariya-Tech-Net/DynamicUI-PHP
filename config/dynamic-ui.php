@@ -86,8 +86,8 @@ return [
     | ALLOW_EDIT_PLATFORM_SETTING=true and the package wires up everything a host
     | used to write by hand:
     |
-    |   - the admin API: GET  {api_prefix}/platform-settings/form
-    |                    PUT  {api_prefix}/platform-settings
+    |   - the admin API: GET  {api_prefix}/ui-settings/form
+    |                    PUT  {api_prefix}/ui-settings
     |   - the public brand endpoint (§11), fed from those settings
     |   - a dynamic-page resolver for `path`, so the frontend's catch-all renders it
     |   - a sidebar link, appended to the panel's "Settings" group
@@ -104,7 +104,7 @@ return [
 
         // The FRONTEND path the screen lives at — what the sidebar links to and
         // what the dynamic-page resolver answers for.
-        'path' => env('DYNAMIC_UI_PLATFORM_SETTINGS_PATH', '/platform-settings'),
+        'path' => env('DYNAMIC_UI_PLATFORM_SETTINGS_PATH', '/ui-settings'),
 
         // Where the admin endpoints are mounted.
         'api_prefix' => env('DYNAMIC_UI_PLATFORM_SETTINGS_API_PREFIX', '/api/admin'),
@@ -206,5 +206,18 @@ return [
         ],
 
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Avatar colour (HasAvatar)
+    |--------------------------------------------------------------------------
+    |
+    | The background of a generated initials avatar when the ui-settings screen
+    | has no palette picked — set it to your brand colour (a #hex). The picked
+    | palette always wins over this; with neither, the default panel indigo.
+    |
+    */
+
+    'avatar_color' => env('DYNAMIC_UI_AVATAR_COLOR'),
 
 ];

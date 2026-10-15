@@ -8,13 +8,16 @@ class SelectInputValue {
     public string $text;
     public ?array $value_translations;
     public ?string $selectedValue;
+    /** One line under the option's name — shown by a select rendered as cards (§2.2). */
+    public ?string $description;
 
-    public function __construct(string $value, string $text, ?array $value_translations = [], ?string $selectedValue = null)
+    public function __construct(string $value, string $text, ?array $value_translations = [], ?string $selectedValue = null, ?string $description = null)
     {
         $this->text = $text;
         $this->value = $value;
         $this->value_translations = $value_translations;
         $this->selectedValue = $selectedValue;
+        $this->description = $description;
     }
 
     /**
@@ -38,6 +41,7 @@ class SelectInputValue {
             'value'              => $this->value,
             'value_translations' => $this->value_translations ?: null,
             'is_selected'        => ($this->selectedValue == $this->value) ?: null,
+            'description'        => $this->description ?: null,
         ], fn ($v) => $v !== null);
     }
 }

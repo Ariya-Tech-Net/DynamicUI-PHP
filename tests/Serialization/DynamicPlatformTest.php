@@ -57,6 +57,15 @@ class DynamicPlatformTest extends TestCase
     }
 
     #[Test]
+    public function a_ui_theme_is_normalised_and_an_unknown_one_is_dropped(): void
+    {
+        $this->assertSame('material', DynamicPlatform::make('X')->uiTheme(' Material ')->toArray()['uiTheme']);
+        // Unknown ⇒ absent, so the frontend's default look applies (§11.11).
+        $this->assertArrayNotHasKey('uiTheme', DynamicPlatform::make('X')->uiTheme('bootstrap')->toArray());
+        $this->assertArrayNotHasKey('uiTheme', DynamicPlatform::make('X')->uiTheme(null)->toArray());
+    }
+
+    #[Test]
     public function a_platform_emits_only_what_it_was_given(): void
     {
         $platform = DynamicPlatform::make('Acme Clinic')->toArray();

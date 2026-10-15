@@ -64,6 +64,28 @@ class PlatformSettingsForm
         return $tabs;
     }
 
+    /** A translation, or `$fallback` when the key has none (trans() echoes the key back). */
+    private static function translated(string $key, string $fallback): string
+    {
+        $text = trans($key);
+
+        return is_string($text) && $text !== $key ? $text : $fallback;
+    }
+
+    /** An option's card line from the definition's `descriptions_lang` array, if it has one. */
+    private static function description(array $definition, string $slug): ?string
+    {
+        if (!isset($definition['descriptions_lang']))
+        {
+            return null;
+        }
+
+        $key = "dynamic-ui::platform.{$definition['descriptions_lang']}.{$slug}";
+        $text = trans($key);
+
+        return is_string($text) && $text !== $key ? $text : null;
+    }
+
     private function field(array $definition): mixed
     {
         $key = $definition['key'];
@@ -76,13 +98,38 @@ class PlatformSettingsForm
             'email'  => DynamicInput::email($name, $label)->optional()->value($value),
 
             // The stored value is the slug; the label is what is shown. An empty
-            // first option is "no preset", the frontend's own palette.
+            // first option is "no choice" — the frontend's own palette or look —
+            // worded per field through the definition's `empty` lang key.
+            // `optional()`: SelectInput is REQUIRED by default, and the empty
+            // "default" option is a real choice here — required, the browser
+            // refused to submit the tab while either select sat on it, so the
+            // Theme tab could not be saved at all unless BOTH were picked.
+            // `display` draws the select as cards (the UI theme picker shows a
+            // preview of each look); `descriptions_lang` gives each card its line —
+            // keyed by slug, with `default` for the empty option.
             'select' => SelectInput::make($name, $label)
+                ->optional()
+                ->display($definition['display'] ?? 'dropdown')
+                // A row of cards needs the whole width; half of it fits two.
+                ->colSpan(isset($definition['display']) ? 2 : 1)
                 ->value($value ?? '')
                 ->staticOptions([
-                    new SelectInputValue(value: '', text: trans('dynamic-ui::platform.no_preset')),
+                    new SelectInputValue(
+                        value: '',
+                        text: trans('dynamic-ui::platform.' . ($definition['empty'] ?? 'no_preset')),
+                        description: self::description($definition, 'default'),
+                    ),
                     ...array_map(
-                        static fn (string $slug, string $text) => new SelectInputValue(value: $slug, text: $text),
+                        // `options_lang` names a lang array that translates the
+                        // labels (the UI looks); the colour presets are brand-like
+                        // names and stay as declared.
+                        static fn (string $slug, string $text) => new SelectInputValue(
+                            value: $slug,
+                            text: isset($definition['options_lang'])
+                                ? self::translated("dynamic-ui::platform.{$definition['options_lang']}.{$slug}", $text)
+                                : $text,
+                            description: self::description($definition, $slug),
+                        ),
                         array_keys($definition['options'] ?? []),
                         array_values($definition['options'] ?? []),
                     ),

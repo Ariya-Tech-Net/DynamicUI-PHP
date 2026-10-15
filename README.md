@@ -1826,7 +1826,8 @@ screen still looked configured. Clearing either is explicit: submit `-`.
 # Part 7 — Platform settings screen
 
 A ready-made "edit the platform" screen — name, contact details, colour preset,
-light and dark logos and favicons — that feeds the §11 brand endpoint. It is
+interface style (the UI theme, §11.11), light and dark logos and favicons — that
+feeds the §11 brand endpoint. It is
 **off by default**. Turn it on with one env line:
 
 ```dotenv
@@ -1840,10 +1841,10 @@ by the package, like the backup tables). That is the whole job — the package a
 
 | What | Where |
 |---|---|
-| Form endpoint | `GET /api/admin/platform-settings/form` — a `TabbedForm`, one tab per group |
-| Save endpoint | `PUT\|POST /api/admin/platform-settings` — sparse `settings[key]` / `files[key]`; answers `refresh: "platform"` when the brand changed |
+| Form endpoint | `GET /api/admin/ui-settings/form` — a `TabbedForm`, one tab per group |
+| Save endpoint | `PUT\|POST /api/admin/ui-settings` — sparse `settings[key]` / `files[key]`; answers `refresh: "platform"` when the brand changed |
 | Brand endpoint (§11) | `GET /api/platform`, unauthenticated |
-| Dynamic page (§10) | resolver for `/platform-settings`, prepended to `pages.resolvers` |
+| Dynamic page (§10) | resolver for `/ui-settings`, prepended to `pages.resolvers` |
 | Sidebar link | appended to the `panel` sidebar's Settings group (the first group with the `Settings` icon), or a new Settings group |
 
 Every value is in `config('dynamic-ui.platform_settings')` — the path, API prefix,
@@ -1857,6 +1858,16 @@ path is kept, a sidebar item already linking there is not duplicated, and its ow
 `/api/platform` route (registered after the package) replaces this one. Set
 `DYNAMIC_UI_PLATFORM_ROUTE=` (empty) to skip the brand endpoint outright, or call
 `->withoutPlatformSettings()` on a `DynamicSidebar` to keep the link off it.
+
+The URLs were `platform-settings` before 1.20.0 — the frontend path, the form
+endpoint and the save endpoint all moved to `ui-settings`. The route NAMES
+(`dynamic-ui.platform-settings.*`), the config key and the env names are unchanged;
+a host that pinned `DYNAMIC_UI_PLATFORM_SETTINGS_PATH` keeps its own path.
+
+The *Theme* tab carries two independent selects: the colour preset (`theme.preset`)
+and the interface style (`theme.ui`, one of `DynamicPlatform::UI_THEMES`). Either
+left on "default" is simply absent from the brand payload, and the frontend keeps
+its own palette / its default look.
 
 The fields live in `Support\PlatformSettingsSchema`. There are no raw colour
 fields on purpose: the preset is the one colour control, because a host that

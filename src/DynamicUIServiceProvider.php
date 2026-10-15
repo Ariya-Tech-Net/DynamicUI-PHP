@@ -144,7 +144,7 @@ class DynamicUIServiceProvider extends ServiceProvider
             return;
         }
 
-        $path = trim((string) config('dynamic-ui.platform_settings.path', '/platform-settings'), '/');
+        $path = trim((string) config('dynamic-ui.platform_settings.path', '/ui-settings'), '/');
         $resolvers = (array) config('dynamic-ui.pages.resolvers', []);
 
         $taken = array_filter(array_keys($resolvers), static fn ($pattern) => trim((string) $pattern, '/') === $path);
@@ -167,12 +167,12 @@ class DynamicUIServiceProvider extends ServiceProvider
             ->prefix($prefix)
             ->group(function (): void
             {
-                Route::get('platform-settings/form', [PlatformSettingsController::class, 'form'])
+                Route::get('ui-settings/form', [PlatformSettingsController::class, 'form'])
                     ->name('dynamic-ui.platform-settings.form');
 
                 // POST as well as PUT: a form carrying files is sent as multipart,
                 // which PHP only parses on POST (Laravel reads `_method` from it).
-                Route::match(['put', 'post'], 'platform-settings', [PlatformSettingsController::class, 'update'])
+                Route::match(['put', 'post'], 'ui-settings', [PlatformSettingsController::class, 'update'])
                     ->name('dynamic-ui.platform-settings.update');
             });
 

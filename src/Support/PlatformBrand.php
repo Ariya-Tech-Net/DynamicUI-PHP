@@ -26,7 +26,25 @@ class PlatformBrand
         // §11.3 — so the frontend keeps its own palette.
         $theme = is_string($preset) && $preset !== '' ? DynamicTheme::preset($preset) : null;
 
-        return $platform->theme($theme?->primary !== null ? $theme : null);
+        // Validated inside uiTheme(): an unknown slug is sent as nothing, and the
+        // frontend keeps its default look.
+        $ui = PlatformSettings::get('theme.ui');
+
+        return $platform
+            ->theme($theme?->primary !== null ? $theme : null)
+            ->uiTheme(is_string($ui) ? $ui : null);
+    }
+
+    /**
+     * The primary colour of the palette picked on the ui-settings screen, or null when
+     * none is picked (or the settings table does not exist yet). Cheaper than
+     * `current()` for callers that only need the colour — an avatar per table row.
+     */
+    public static function primaryColor(): ?string
+    {
+        $preset = PlatformSettings::get('theme.preset');
+
+        return is_string($preset) && $preset !== '' ? DynamicTheme::preset($preset)->primary : null;
     }
 
     /**

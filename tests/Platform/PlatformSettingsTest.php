@@ -51,7 +51,7 @@ class PlatformSettingsTest extends TestCase
         $this->assertTrue(Route::has('dynamic-ui.platform-settings.update'));
         $this->assertTrue(Route::has('dynamic-ui.platform'));
 
-        $page = $this->getJson('/api/dynamic-page?path=/platform-settings')
+        $page = $this->getJson('/api/dynamic-page?path=/ui-settings')
             ->assertOk()
             ->json('page');
 
@@ -60,19 +60,76 @@ class PlatformSettingsTest extends TestCase
 
     public function test_the_form_has_one_tab_per_group(): void
     {
-        $tabs = $this->getJson('/api/admin/platform-settings/form')->assertOk()->json('data.tabs');
+        $tabs = $this->getJson('/api/admin/ui-settings/form')->assertOk()->json('data.tabs');
 
         $this->assertSame(['general', 'theme', 'branding'], array_column($tabs, 'key'));
     }
 
+    public function test_the_ui_theme_field_is_a_card_picker(): void
+    {
+        $form = $this->getJson('/api/admin/ui-settings/form')->assertOk()->json('data');
+
+        $ui = $this->findField($form, 'settings[theme.ui]');
+        $this->assertSame('ui-theme', $ui['display']);
+        $this->assertSame(2, $ui['colSpan']);
+
+        // Every card carries a line — the empty "default" option included.
+        $options = $ui['allowedValues']['options'];
+        $this->assertSame('', $options[0]['value']);
+        foreach ($options as $option)
+        {
+            $this->assertNotEmpty($option['description'] ?? null, "no description for '{$option['value']}'");
+        }
+
+        // The colour preset stays a dropdown: no `display`, no descriptions.
+        $preset = $this->findField($form, 'settings[theme.preset]');
+        $this->assertArrayNotHasKey('display', $preset);
+        // (Options in a form payload serialise from their public properties, so the
+        // key is present as null rather than absent.)
+        $this->assertNull($preset['allowedValues']['options'][1]['description'] ?? null);
+    }
+
+    /** The field named `$name` anywhere in a form payload. */
+    private function findField(array $node, string $name): array
+    {
+        if (($node['name'] ?? null) === $name && isset($node['type']))
+        {
+            return $node;
+        }
+        foreach ($node as $child)
+        {
+            if (is_array($child) && ($found = $this->findFieldOrNull($child, $name)) !== null)
+            {
+                return $found;
+            }
+        }
+        $this->fail("field {$name} not found");
+    }
+
+    private function findFieldOrNull(array $node, string $name): ?array
+    {
+        if (($node['name'] ?? null) === $name && isset($node['type']))
+        {
+            return $node;
+        }
+        foreach ($node as $child)
+        {
+            if (is_array($child) && ($found = $this->findFieldOrNull($child, $name)) !== null)
+            {
+                return $found;
+            }
+        }
+        return null;
+    }
+
     public function test_a_save_is_sparse_and_asks_for_a_brand_refresh(): void
     {
-        $this->putJson('/api/admin/platform-settings', ['settings' => ['platform_name' => 'Acme']])
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['platform_name' => 'Acme']])
             ->assertOk()
             ->assertJsonPath('refresh', 'platform');
 
         // A second tab's save must not wipe the first tab's field.
-        $this->putJson('/api/admin/platform-settings', ['settings' => ['contact_email' => 'a@b.co']])
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['contact_email' => 'a@b.co']])
             ->assertOk()
             ->assertJsonMissingPath('refresh');
 
@@ -84,7 +141,7 @@ class PlatformSettingsTest extends TestCase
     {
         Storage::fake('public');
 
-        $this->post('/api/admin/platform-settings', [
+        $this->post('/api/admin/ui-settings', [
             'settings' => ['platform_name' => 'Acme', 'theme.preset' => 'blue'],
             'files'    => ['branding.logo' => UploadedFile::fake()->image('logo.png')],
         ])->assertOk();
@@ -98,19 +155,37 @@ class PlatformSettingsTest extends TestCase
         $this->assertArrayHasKey('primary', $platform['theme']);
     }
 
+    public function test_the_ui_theme_is_saved_and_served(): void
+    {
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['theme.ui' => 'material']])
+            ->assertOk()
+            ->assertJsonPath('refresh', 'platform');
+
+        $this->assertSame('material', $this->getJson('/api/platform')->json('platform.uiTheme'));
+
+        // '' clears it, and an unset look is ABSENT from the payload (§11.3) —
+        // the frontend's default applies.
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['theme.ui' => '']])->assertOk();
+
+        $this->assertArrayNotHasKey('uiTheme', $this->getJson('/api/platform')->json('platform'));
+
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['theme.ui' => 'bootstrap']])
+            ->assertUnprocessable();
+    }
+
     public function test_unknown_presets_and_svg_uploads_are_rejected(): void
     {
-        $this->putJson('/api/admin/platform-settings', ['settings' => ['theme.preset' => 'nope']])
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['theme.preset' => 'nope']])
             ->assertUnprocessable();
 
-        $this->post('/api/admin/platform-settings', [
+        $this->post('/api/admin/ui-settings', [
             'files' => ['branding.logo' => UploadedFile::fake()->create('x.svg', 1, 'image/svg+xml')],
         ], ['Accept' => 'application/json'])->assertUnprocessable();
     }
 
     public function test_unknown_keys_are_not_stored(): void
     {
-        $this->putJson('/api/admin/platform-settings', ['settings' => ['evil' => 'x']])->assertOk();
+        $this->putJson('/api/admin/ui-settings', ['settings' => ['evil' => 'x']])->assertOk();
 
         $this->assertArrayNotHasKey('evil', PlatformSettings::all());
     }
@@ -124,7 +199,7 @@ class PlatformSettingsTest extends TestCase
         $nav = $sidebar->toArray()['nav'];
 
         $this->assertCount(1, $nav);
-        $this->assertSame(['/roles', '/platform-settings'], array_column($nav[0]['children'], 'to'));
+        $this->assertSame(['/roles', '/ui-settings'], array_column($nav[0]['children'], 'to'));
 
         // Serialising must not mutate the host's objects.
         $this->assertCount(2, $sidebar->toArray()['nav'][0]['children']);
@@ -135,13 +210,13 @@ class PlatformSettingsTest extends TestCase
         $nav = DynamicSidebar::make('Acme')->item(SidebarItem::make('/home', 'Home'))->toArray()['nav'];
 
         $this->assertCount(2, $nav);
-        $this->assertSame('/platform-settings', $nav[1]['children'][0]['to']);
+        $this->assertSame('/ui-settings', $nav[1]['children'][0]['to']);
     }
 
     public function test_a_host_link_to_the_same_path_is_not_duplicated(): void
     {
         $nav = DynamicSidebar::make('Acme')
-            ->item(SidebarItem::make('https://admin.example.com/platform-settings', 'Mine'))
+            ->item(SidebarItem::make('https://admin.example.com/ui-settings', 'Mine'))
             ->toArray()['nav'];
 
         $this->assertCount(1, $nav);

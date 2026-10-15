@@ -132,7 +132,7 @@ class DynamicSidebar implements Arrayable, JsonSerializable {
             return null;
         }
 
-        $path = '/' . trim((string) config('dynamic-ui.platform_settings.path', '/platform-settings'), '/');
+        $path = '/' . trim((string) config('dynamic-ui.platform_settings.path', '/ui-settings'), '/');
 
         if ($this->linksTo($items, $path))
         {

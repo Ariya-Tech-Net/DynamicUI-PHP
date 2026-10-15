@@ -23,6 +23,12 @@ class ColumnAction {
      * already mode-aware on the frontend, so it maps to nothing).
      */
     public ?TailwindClasses $darkTailwindClasses = null;
+    /**
+     * Hover text for an ICON-ONLY action (§3.3). The frontend already names the
+     * common row buttons (Eye, Pencil, Trash…), so this is for anything else — an
+     * icon button with no name has no tooltip and is read out as just "button".
+     */
+    public ?string $tooltip = null;
 
     public function __construct(?string $link = null, ?string $emitName = null, ?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary, ?TailwindClasses $darkTailwindClasses = null)
     {
@@ -114,6 +120,14 @@ class ColumnAction {
 
     }
 
+
+    /** Hover text for an icon-only action — see {@see $tooltip}. */
+    public function tooltip(?string $text): self
+    {
+        $this->tooltip = $text;
+
+        return $this;
+    }
 
     public function toArray(): array
     {

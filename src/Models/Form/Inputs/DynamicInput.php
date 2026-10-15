@@ -26,6 +26,20 @@ class DynamicInput implements Arrayable, JsonSerializable {
 
     use SerializesToJson;
 
+    /** One line of guidance shown under the field ("Shown on the receipt"). */
+    public ?string $helper = null;
+
+    /**
+     * Text fixed inside the box before / after what the user types — a currency
+     * ("IQD"), a unit ("kg", "%"), a scheme ("https://"). Display only: the value
+     * submits without it.
+     */
+    public ?string $prefix = null;
+    public ?string $suffix = null;
+
+    /** Whether `colSpan()` was called — see {@see effectiveColSpan()}. */
+    private bool $colSpanSet = false;
+
     public function __construct(
         public string            $name,
         public string            $label,
@@ -61,7 +75,7 @@ class DynamicInput implements Arrayable, JsonSerializable {
             'type'        => $this->type,
             'value'       => $this->value,
             'placeholder' => $this->placeholder ?? $this->label,
-            'colSpan'     => $this->colSpan,
+            'colSpan'     => $this->effectiveColSpan(),
         ];
 
         // A non-required field omits `required` rather than sending `false` — the
@@ -75,6 +89,15 @@ class DynamicInput implements Arrayable, JsonSerializable {
         if ($this->disabled)
         {
             $data['disabled'] = true;
+        }
+
+        // Presentation extras, each OMITTED when unset like every other optional key.
+        foreach (['helper', 'prefix', 'suffix'] as $key)
+        {
+            if ($this->{$key} !== null && $this->{$key} !== '')
+            {
+                $data[$key] = $this->{$key};
+            }
         }
 
         return $data;
@@ -318,10 +341,44 @@ class DynamicInput implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /** A hint under the field. Errors replace it while they are shown. */
+    public function helper(?string $helper): static
+    {
+        $this->helper = $helper;
+        return $this;
+    }
+
+    /** Fixed text inside the box, before the value: `->prefix('$')`. Not submitted. */
+    public function prefix(?string $prefix): static
+    {
+        $this->prefix = $prefix;
+        return $this;
+    }
+
+    /** Fixed text inside the box, after the value: `->suffix('IQD')`. Not submitted. */
+    public function suffix(?string $suffix): static
+    {
+        $this->suffix = $suffix;
+        return $this;
+    }
+
     public function colSpan(int $colSpan): static
     {
         $this->colSpan = $colSpan;
+        $this->colSpanSet = true;
         return $this;
+    }
+
+    /**
+     * A multi-line field (textarea, rich-text editor) takes the full row unless told
+     * otherwise: half the form's width is a cramped place to write a description, and
+     * nobody remembered to widen one. An explicit `->colSpan(1)` still wins.
+     */
+    protected function effectiveColSpan(): ?int
+    {
+        $multiLine = in_array($this->type, [DynamicInputTypes::TextAria, DynamicInputTypes::TextEditor], true);
+
+        return $multiLine && !$this->colSpanSet && ($this->colSpan ?? 1) < 2 ? 2 : $this->colSpan;
     }
 
     public function id(string $id): static

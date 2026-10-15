@@ -23,7 +23,7 @@ class PlatformSettingsController
 {
     use RefreshesApp;
 
-    /** GET {api_prefix}/platform-settings/form */
+    /** GET {api_prefix}/ui-settings/form */
     public function form(): JsonResponse
     {
         $this->authorizeScreen();
@@ -31,12 +31,12 @@ class PlatformSettingsController
         return response()->json([
             'data' => (new PlatformSettingsForm(
                 submitUrl: route('dynamic-ui.platform-settings.update'),
-                redirectTo: (string) config('dynamic-ui.platform_settings.path', '/platform-settings'),
+                redirectTo: (string) config('dynamic-ui.platform_settings.path', '/ui-settings'),
             ))->build(),
         ]);
     }
 
-    /** PUT|POST {api_prefix}/platform-settings */
+    /** PUT|POST {api_prefix}/ui-settings */
     public function update(Request $request): JsonResponse
     {
         $this->authorizeScreen();

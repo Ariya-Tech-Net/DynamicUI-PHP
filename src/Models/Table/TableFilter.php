@@ -20,14 +20,42 @@ use Illuminate\Validation\Rule;
  */
 class TableFilter {
 
-    /** @param array<int, array> $columns column definition arrays (from TableColumn::toArray) */
-    public function __construct(private array $columns)
+    /**
+     * @param array<int, array> $columns      column definition arrays (from TableColumn::toArray)
+     * @param int|null          $showAllLimit the table's "All" cap ({@see DynamicTable::allowShowAll()});
+     *                                        null ⇒ `per_page: 0` is not accepted
+     */
+    public function __construct(private array $columns, private ?int $showAllLimit = null, private bool $quickSearch = false)
     {
     }
 
     public static function for(DynamicTable $table): self
     {
-        return new self($table->columnDefinitions());
+        return new self($table->columnDefinitions(), $table->showAllLimit, $table->quickSearch);
+    }
+
+    /** Column types a free-text search can meaningfully LIKE against (§3.9). */
+    private const SEARCH_TYPES = ['string', 'text', 'email', 'url', 'phone', 'textAria', 'textEditor'];
+
+    /** @return array<int, string> search_keys the quick search runs over */
+    private function quickSearchColumns(): array
+    {
+        return collect($this->columns)
+            ->filter(function ($column)
+            {
+                // `type` is still the DynamicInputTypes ENUM here — it only becomes
+                // the string "string" once the definition is JSON-encoded.
+                $type = $column['type'] ?? 'string';
+                $type = $type instanceof \BackedEnum ? $type->value : $type;
+
+                return ($column['searchable'] ?? false)
+                    && in_array($type, self::SEARCH_TYPES, true)
+                    && !empty($column['search_key']);
+            })
+            ->pluck('search_key')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -68,8 +96,11 @@ class TableFilter {
 
         $rules['sort_column'] = ['sometimes', 'nullable', 'string', Rule::in($sortableColumns)];
         $rules['sort_direction'] = ['sometimes', 'nullable', 'string', 'in:asc,desc'];
-        $rules['per_page'] = ['sometimes', 'nullable', 'integer', 'min:1'];
+        // 0 means "All" (§3.8) — accepted only from a table that opted in, so an
+        // ordinary index keeps rejecting it exactly as before.
+        $rules['per_page'] = ['sometimes', 'nullable', 'integer', $this->showAllLimit ? 'min:0' : 'min:1'];
         $rules['current_page'] = ['sometimes', 'nullable', 'integer', 'min:1'];
+        $rules['search'] = ['sometimes', 'nullable', 'string', 'max:100'];
 
         return $rules;
     }
@@ -131,7 +162,17 @@ class TableFilter {
     {
         $sortColumn = $filters['sort_column'] ?? 'id';
         $sortDirection = $filters['sort_direction'] ?? 'asc';
-        $perPage = $filters['per_page'] ?? 20;
+        $perPage = (int) ($filters['per_page'] ?? 20);
+
+        // `0` is "All" (§3.8): the table's cap becomes the page size, so a table
+        // under the cap comes back as one page and a bigger one keeps paging at the
+        // cap. Anything else below 1 — `0` from a table that did not opt in, a
+        // caller that skipped validation — is the default page, never `paginate(0)`,
+        // which Laravel would quietly turn into the MODEL's per-page instead.
+        if ($perPage < 1)
+        {
+            $perPage = $perPage === 0 && $this->showAllLimit ? $this->showAllLimit : 20;
+        }
         $filtersArray = $filters['filters'] ?? [];
 
         $allowedColumns = collect($this->columns)->pluck('search_key')->toArray();
@@ -162,6 +203,31 @@ class TableFilter {
             }
 
             $query->where($column, $operator, $searchValue);
+        }
+
+        // Quick search (§3.9): one term, OR-ed across the searchable text columns, in
+        // its OWN where-group so it ANDs with the column filters above instead of
+        // OR-ing past them. Only for a table that opted in — anywhere else `search`
+        // is ignored, never half-applied. LIKE's own wildcards are escaped, so a
+        // literal "50%" searches for "50%" rather than "50 followed by anything".
+        // The escape character is `!` with an explicit ESCAPE clause, not the
+        // backslash: SQLite has NO default LIKE escape, and `ESCAPE '\'` has to be
+        // quoted differently for MySQL and SQLite — `!` reads the same everywhere.
+        $search = is_string($filters['search'] ?? null) ? trim($filters['search']) : '';
+        $searchColumns = $this->quickSearch ? $this->quickSearchColumns() : [];
+
+        if ($search !== '' && $searchColumns)
+        {
+            $term = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_substr($search, 0, 100)) . '%';
+            $query->where(function (Builder $group) use ($searchColumns, $term)
+            {
+                $grammar = $group->getQuery()->getGrammar();
+                foreach ($searchColumns as $column)
+                {
+                    // wrap(): the column name is quoted by the grammar, never pasted.
+                    $group->orWhereRaw($grammar->wrap($column) . " LIKE ? ESCAPE '!'", [$term]);
+                }
+            });
         }
 
         if (!in_array($sortColumn, $allowedColumns))

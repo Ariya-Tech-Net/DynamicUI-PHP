@@ -35,6 +35,27 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     public ?string $favicon = null;
     public ?string $faviconDark = null;
     public ?DynamicTheme $theme = null;
+    public ?string $uiTheme = null;
+
+    /**
+     * The component looks the frontend ships (§11.11) — slug => label.
+     *
+     * A UI theme is not a colour: it decides the SHAPE of inputs, buttons and
+     * tables (borders vs filled fields, radii, header treatment), and every one of
+     * them is still painted from the brand colours above. Mirrored by
+     * `UI_THEMES` in the Nuxt layer's `core/utils/uiThemes.ts`; a slug the frontend
+     * does not know falls back to its default there, so the two lists must stay
+     * in step.
+     */
+    public const UI_THEMES = [
+        'vibrant'  => 'Vibrant',
+        'soft'     => 'Soft',
+        'minimal'  => 'Minimal',
+        'material' => 'Material',
+        'laravel'  => 'Laravel',
+        'shadcn'   => 'Shadcn',
+        'fluent'   => 'Fluent',
+    ];
 
     public static function make(?string $name = null): self
     {
@@ -108,6 +129,27 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * The component look (§11.11) — one of {@see UI_THEMES}.
+     *
+     * An unknown slug is DROPPED rather than sent: it normally comes from a
+     * settings row, and absent already means "the frontend's default look" (§11.3)
+     * — a typo should land there, not on a value the frontend has to second-guess.
+     */
+    public function uiTheme(?string $slug): self
+    {
+        $slug = is_string($slug) ? strtolower(trim($slug)) : null;
+        $this->uiTheme = $slug !== null && array_key_exists($slug, self::UI_THEMES) ? $slug : null;
+
+        return $this;
+    }
+
+    /** @return array<string, string> slug => label, for a settings picker. */
+    public static function uiThemeOptions(): array
+    {
+        return self::UI_THEMES;
+    }
+
     public function toArray(): array
     {
         // `!== null`, never bare array_filter() — see DynamicTheme::toArray().
@@ -118,6 +160,7 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
             'favicon'     => $this->favicon,
             'faviconDark' => $this->faviconDark,
             'theme'       => $this->theme?->toArray(),
+            'uiTheme'     => $this->uiTheme,
         ], fn ($v) => $v !== null);
     }
 }

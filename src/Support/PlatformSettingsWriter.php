@@ -2,7 +2,6 @@
 
 namespace AriyaTech\DynamicUI\Support;
 
-use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
@@ -74,9 +73,11 @@ class PlatformSettingsWriter
 
             $value = is_string($value) ? trim($value) : $value;
 
-            // Belt and braces for a caller that skipped rules(): a preset the
-            // package does not ship reads as "no preset".
-            if ($key === 'theme.preset' && ! in_array($value, DynamicTheme::presetNames(), true))
+            // Belt and braces for a caller that skipped rules(): a preset or a UI
+            // look the package does not ship reads as "none chosen". Checked
+            // against the definition's own options, so a select added to the
+            // schema later is covered without another branch here.
+            if ($definition['type'] === 'select' && (! is_string($value) || ! array_key_exists($value, $definition['options'] ?? [])))
             {
                 $value = null;
             }

@@ -32,6 +32,10 @@ class DynamicTable implements Arrayable, JsonSerializable {
     public ?string $defaultSortColumn = 'created_at';
     public string  $defaultSortDirection = 'desc';
     public int     $perPage = 20;
+    /** "All" in the rows-per-page select, capped at this many rows. Null ⇒ not offered. */
+    public ?int    $showAllLimit = null;
+    /** A search box in the page header, searching the searchable text columns (§3.9). */
+    public bool    $quickSearch = false;
     public bool    $enableExport = false;
     public ?string $exportUrl = null;
     public bool    $enableCards = false;
@@ -84,6 +88,41 @@ class DynamicTable implements Arrayable, JsonSerializable {
     public function perPage(int $perPage): self
     {
         $this->perPage = $perPage;
+        return $this;
+    }
+
+    /**
+     * Offer "All" in the paginator's rows-per-page select (§3.8).
+     *
+     * The frontend sends `per_page: 0` for it, and {@see TableFilter} answers with
+     * up to `$limit` rows on one page. OPT-IN, and capped, on purpose: an index
+     * endpoint that has never heard of `0` validates `per_page` as `min:1` and would
+     * 422, and an uncapped "All" on a table that grows is one click away from a
+     * request that returns the whole database. Past the cap the table simply keeps
+     * paging, `$limit` rows at a time — the paginator knows the cap and shows the
+     * pages rather than pretending everything fit.
+     *
+     *   ->allowShowAll()        // up to 1000 rows
+     *   ->allowShowAll(5000)
+     */
+    public function allowShowAll(?int $limit = 1000): self
+    {
+        $this->showAllLimit = $limit !== null && $limit > 0 ? $limit : null;
+        return $this;
+    }
+
+    /**
+     * A search box in the page header (§3.9): one input, OR-ed across every
+     * `searchable` TEXT column (string, email, phone, url, textarea), sent as
+     * `search` and applied by {@see TableFilter}.
+     *
+     * OPT-IN for the same reason as {@see allowShowAll()}: a box the frontend shows is
+     * a promise the endpoint keeps, and an index that does not run through
+     * TableFilter would silently ignore `search` — a search box that filters nothing.
+     */
+    public function quickSearch(bool $enable = true): self
+    {
+        $this->quickSearch = $enable;
         return $this;
     }
 
@@ -299,6 +338,8 @@ class DynamicTable implements Arrayable, JsonSerializable {
                 'direction' => $this->defaultSortDirection,
             ],
             'perPage'      => $this->perPage,
+            'showAllLimit' => $this->showAllLimit,
+            'quickSearch'  => $this->quickSearch,
             'searchable'   => collect($this->columns)->contains(fn (TableColumn $column) => $column->searchable),
             'enableExport' => $this->enableExport,
             'exportUrl'    => $this->exportUrl,

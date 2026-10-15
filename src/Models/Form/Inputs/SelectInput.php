@@ -63,7 +63,41 @@ class SelectInput extends DynamicInput {
             // Absent means "single", so there is no reason to spend a key on false.
             'multiple'      => $this->multiple ?: null,
             'allowedValues' => $this->allowedValues,
+            // Absent means the dropdown — the only display before 1.20.0.
+            'display'       => $this->display !== 'dropdown' ? $this->display : null,
         ], fn ($v) => $v !== null));
+    }
+
+    // ---------------------------------------------------------------------
+    // Display — how a single-choice select is drawn (NUXT_INTEGRATION.md §2.2).
+    // ---------------------------------------------------------------------
+
+    /**
+     * `dropdown` — the usual select. `cards` — every option on screen as a card
+     * (name + description), for a short list where the choice deserves to be seen:
+     * a plan, a layout, a mode. `ui-theme` — cards that also draw a preview of each
+     * UI theme; the settings screen's theme picker.
+     */
+    public const DISPLAYS = ['dropdown', 'cards', 'ui-theme'];
+
+    public string $display = 'dropdown';
+
+    /**
+     * Unknown names fall back to the dropdown instead of reaching the frontend, which
+     * has no widget for them. Cards only apply to a single choice from STATIC options
+     * — a searched or multiple select stays a dropdown whatever this says.
+     */
+    public function display(string $display): static
+    {
+        $display = strtolower(trim($display));
+        $this->display = in_array($display, self::DISPLAYS, true) ? $display : 'dropdown';
+        return $this;
+    }
+
+    /** Shorthand for `display('cards')`. */
+    public function cards(): static
+    {
+        return $this->display('cards');
     }
 
     // ---------------------------------------------------------------------

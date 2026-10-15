@@ -61,9 +61,25 @@ array rather than a string, ask the user which destination they want (§2.15).
   "placeholder": "…",      // OMITTED when not set
   "required": true,        // OMITTED when false → treat absence as "not required"
   "colSpan": 1,            // grid columns the field spans
-  "disabled": true         // OMITTED unless true → render read-only/non-editable (still submitted)
+  "disabled": true,        // OMITTED unless true → render read-only/non-editable (still submitted)
+  "helper": "…",           // OMITTED when not set — one line of guidance under the field
+  "prefix": "$",           // OMITTED when not set — fixed text inside the box, before the value
+  "suffix": "IQD"          // OMITTED when not set — fixed text inside the box, after the value
 }
 ```
+
+> **`helper`, `prefix`, `suffix` are display only.** `helper` (`->helper('…')`) is a
+> hint under the field; a validation error replaces it while the error is shown.
+> `prefix` / `suffix` (`->prefix('$')`, `->suffix('kg')`) print inside the input box
+> beside what the user types — a currency, a unit, a scheme — and are **never part of
+> the submitted value**: a price field with `suffix: "USD"` still submits `12.5`. They
+> apply to text-like fields (`string`, `number`, `email`, `url`, `tel`, …); a password
+> field keeps its reveal button and ignores them. On a `boolean` the helper sits under
+> the label, beside the switch.
+
+> **Multi-line fields span the full row.** Since 1.20.0 a `textAria` or `textEditor`
+> field is sent with `colSpan: 2` unless the schema set a width itself
+> (`->colSpan(1)` keeps it half-width). The frontend just honours `colSpan` as sent.
 
 > **Falsy keys are stripped.** A field that is not required has **no** `required`
 > key (not `false`); an empty field has **no** `value`. Always treat a missing
@@ -146,7 +162,8 @@ A select is a field with `type: "select"` plus `allowedValues` and optional
     "value": "PERCENTAGE",        // submit this
     "text": "Percentage",         // show this
     "value_translations": [],     // optional per-locale labels (object when present)
-    "selectedValue": null         // when equal to value, this option is pre-selected
+    "selectedValue": null,        // when equal to value, this option is pre-selected
+    "description": null           // optional — one line under the name when drawn as cards
   }
   ```
   An option is **selected** when `option.value === option.selectedValue`.
@@ -204,6 +221,32 @@ Frontend behaviour for a select with `depends_on`:
 non-empty array, on cascading ones. It can appear both on form selects and on
 table **filter** selects (§3.1 `allowed_values`), so a "city" column filter can
 cascade off the "country" column filter the same way.
+
+#### Display: dropdown or cards (`display`)
+
+A single-choice select from **static** options can ask to be drawn as cards instead
+of a dropdown — every option on screen at once, its name over its `description`:
+
+```jsonc
+{ "type": "select", "name": "plan", "display": "cards", "allowedValues": { "type": "static", "options": [
+  { "value": "free", "text": "Free", "description": "One store, community support" },
+  { "value": "pro",  "text": "Pro",  "description": "Unlimited stores, priority support" }
+] } }
+```
+
+| `display`   | Rendered as |
+|-------------|-------------|
+| *(absent)*  | the dropdown — absent means `"dropdown"`, the only display before 1.20.0 |
+| `"cards"`   | a radio group of cards (name + description) |
+| `"ui-theme"`| cards that also draw a schematic of each UI theme (§11.11) — the value of each option is a theme slug, and `""` previews the default. The ui-settings screen's theme picker uses it |
+
+PHP: `SelectInput::make(…)->cards()` or `->display('ui-theme')`; an unknown name falls
+back to the dropdown on the server. `description` is
+`new SelectInputValue(…, description: '…')`. Submission is unchanged — the chosen
+option's `value`. A frontend draws cards **only** for a single choice from static
+options: a `multiple` select, a `table` source (`search_url`) or a cascading one
+(`depends_on`) stays a dropdown whatever `display` says, because there is nothing to
+lay out until the user acts. Give a card select the full row (`colSpan: 2`).
 
 ### 2.3 Map field (`MapInput`)
 
@@ -849,6 +892,8 @@ Please try again.").
     "columns": [ /* Column[] in display order */ ],
     "defaultSort": { "column": "id", "direction": "asc" },
     "perPage": 20,
+    "showAllLimit": null,         // offer "All" in rows-per-page, up to N rows (§3.8); null = not offered
+    "quickSearch": false,         // a search box in the page header (§3.9)
     "searchable": true,           // true if any column is searchable
     "enableExport": true,         // show an "export to Excel" button
     "exportUrl": "https://…/admin/coupons/export"  // where the button GETs (null when export is off)
@@ -1052,7 +1097,8 @@ Action buttons live in each row's `actions` key (the actions column's
   "link": "https://api.../admin/categories/123",
   "emitName": "deleteButtonClicked",  // present ⇒ emit this event instead of navigating
   "iconName": "Trash2",               // Lucide icon name
-  "label": "Delete",                  // optional
+  "label": "Delete",                  // optional — a labelled action renders as a text link
+  "tooltip": "Delete",                // optional — hover text for an ICON-ONLY action (->tooltip())
   "tailwindClasses": "text-danger",   // colour class, for a LIGHT panel
   "darkTailwindClasses": "text-red-400" // the same enum, for dark — see below
 }
@@ -1545,6 +1591,62 @@ interface RowAction {
 
 ---
 
+### 3.8 Show all (`showAllLimit`)
+
+The paginator's rows-per-page select can offer **All**. It is opt-in per table:
+
+```php
+DynamicTable::make()->…->allowShowAll();       // up to 1000 rows
+DynamicTable::make()->…->allowShowAll(5000);
+// ResourceTable subclass:
+protected function showAllLimit(): ?int { return 1000; }
+```
+
+The table then emits `"showAllLimit": 1000`, and the paginator adds an **All** option
+that sends **`per_page: 0`** (§4).
+
+- **Opt-in** because an index endpoint that has never heard of `0` validates
+  `per_page` as `min:1` and would answer 422. Only an opted-in table's
+  `TableFilter::validationRules()` accepts `0`.
+- **Capped** because "All" on a table that grows is one click from a request that
+  returns the whole database. `TableFilter::apply()` uses the cap as the page size: a
+  table under it comes back as one page, a bigger one keeps paging at the cap — and
+  the paginator, which knows the cap, shows those pages and an honest "1 – 1000 of
+  4,210" rather than pretending everything fit.
+- A `0` from a table that did NOT opt in (or a caller that skipped validation) is
+  served as the default page of 20 — never `paginate(0)`, which Laravel silently turns
+  into the model's own per-page.
+
+A host that answers `index` without `TableFilter` must treat `per_page: 0` the same way
+before setting `showAllLimit`.
+
+### 3.9 Quick search (`quickSearch`)
+
+A search box in the page header — one input instead of opening the filter modal. Opt-in
+per table:
+
+```php
+DynamicTable::make()->…->quickSearch();
+// ResourceTable subclass:
+protected function quickSearch(): bool { return true; }
+```
+
+The table emits `"quickSearch": true`; the frontend shows the box and, debounced, sends
+the term as **`search`** in the filter request (§4), back on page 1. Empty clears it.
+
+Server side (`TableFilter::apply()`):
+
+- The term is matched with `LIKE %term%`, **OR-ed across the searchable text columns**
+  (`searchable` + a `search_key`, of type string / text / email / url / phone / textarea
+  / text editor), in its own where-group — so it ANDs with any column filters rather
+  than widening past them.
+- LIKE's wildcards in the term are escaped (`50%` finds "50%"), the term is capped at
+  100 characters, and column names go through the grammar's `wrap()`.
+- A table that did NOT opt in ignores `search` entirely — it is never half-applied.
+
+A host that answers `index` without `TableFilter` must implement the same matching
+before setting `quickSearch`.
+
 ## 4. The filter request (what the frontend SENDS to `index`)
 
 The `index` endpoint validates and applies this payload:
@@ -1557,8 +1659,9 @@ The `index` endpoint validates and applies this payload:
   ],
   "sort_column": "created_at",
   "sort_direction": "desc",       // "asc" | "desc"
-  "per_page": 20,
-  "current_page": 1
+  "per_page": 20,                 // 0 = "All", only for a table with showAllLimit (§3.8)
+  "current_page": 1,
+  "search": "ahmed"               // quick search, only for a table with quickSearch (§3.9)
 }
 ```
 
@@ -2827,7 +2930,10 @@ GET {platformUrl}        // NUXT_PUBLIC_DYNAMIC_UI_PLATFORM_URL — no default; 
 
       // ONLY to diverge from the light brand — see 11.4.
       "dark": { "primary": "#ff6aa4", "primaryLight": "#ffa0c4", "primaryDark": "#d64a80" }
-    }
+    },
+
+    // The component LOOK — inputs, buttons, tables. Optional; see 11.11.
+    "uiTheme": "material"
   }
 }
 ```
@@ -3053,6 +3159,55 @@ sidebar.brandName / sidebar.logo   →   platform.name / platform.icon   →   t
 
 A host that needs the same brand somewhere the sidebar is not — a splash screen, a
 printable header — reads `usePlatform()` (11.7).
+
+### 11.11 The UI theme (`uiTheme`)
+
+`theme` picks the **colours**; `uiTheme` picks the **shape** — what an input, a button,
+a table and the pager look like. The two are independent: every UI theme paints from the
+same brand channels, so any look works in any palette, and changing one never asks an
+operator to revisit the other.
+
+| `uiTheme` | Look |
+|---|---|
+| `vibrant` *(default)* | Glassy surfaces, gradient accents, bold focus rings — the look of every release before 1.20.0 |
+| `soft` | Clean SaaS: large radii, soft shadows, hairline borders |
+| `minimal` | Flat and dense: hairlines, no shadows, small radii, tight rows |
+| `material` | Material Design 3: filled text fields with a **floating label**, pill buttons, data-table rows |
+| `laravel` | Breeze / Jetstream: gray-300 inputs, uppercase tracking-widest buttons, gray-50 table header, Laravel's segmented paginator |
+| `shadcn` | shadcn/ui: zinc neutrals, hairline borders, a soft 3px focus ring, sentence-case headers, an outlined active page |
+| `fluent` | Microsoft Fluent 2: 4px controls, inputs with a darker bottom stroke and a brand underline on focus, high-contrast focus ring, DataGrid header |
+
+**Server-only.** There is no env var or build option for it: the look is a per-tenant
+decision an admin makes at runtime (the ui-settings screen, PHP `README.md` Part 7), and
+a second source would only raise the question of which one wins.
+
+**Absent or unknown ⇒ `vibrant`.** Both halves validate: PHP's
+`DynamicPlatform::uiTheme()` drops a slug it does not ship, and the frontend's
+`uiThemeName()` resolves anything else to the default rather than passing it through —
+an unknown name would match no theme file and leave every control unstyled.
+
+**How it is applied.** The layer writes `data-dui-ui="<name>"` onto `<html>` in the same
+reactive head as the colours — during SSR, so the first paint already has the right
+controls, and again after a `refresh: "platform"` (§15), so a save on the settings screen
+repaints without a reload. All seven themes ship in one stylesheet, each scoped under
+`:where([data-dui-ui="<name>"])`; `:where()` keeps the scope at zero specificity, so a
+utility a component adds on top still wins exactly as it did before themes were
+switchable. `vibrant` also matches when the attribute is absent, which keeps a plain Vue
+app (no Nuxt plugin) on the old look.
+
+```php
+DynamicPlatform::make('Acme')
+    ->theme(DynamicTheme::preset('emerald'))
+    ->uiTheme('material');               // one of DynamicPlatform::UI_THEMES
+```
+
+```ts
+const { uiTheme } = usePlatform()        // "material" — always a known name
+```
+
+The list lives twice — `UI_THEMES` in the layer's `core/utils/uiThemes.ts` and
+`DynamicPlatform::UI_THEMES` in PHP (the settings picker needs it) — and the two must be
+kept in step, like the colour presets in 11.8.
 
 ## 12. Dashboards (`DynamicDashboard`)
 

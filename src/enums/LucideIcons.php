@@ -2,8 +2,47 @@
 
 namespace AriyaTech\DynamicUI\enums;
 
+/**
+ * Every Lucide icon name the frontend can draw — send one as an `icon` / `iconName`.
+ *
+ * ── Which icons load instantly and which are lazy (frontend 1.20.0+) ──────────
+ *
+ * EAGER — the 50 names in {@see self::EAGER} ship in the frontend's main bundle and
+ * render immediately, during SSR included. They are the ones admin screens use
+ * most: navigation (LayoutDashboard, Users, Settings, Store…), commerce (Package,
+ * Tag, Truck, money icons), contact and status icons, and the row actions (Eye,
+ * Pen, Pencil, Trash2).
+ *
+ * LAZY — every other case of this enum. It still works: the frontend fetches the
+ * full icon set as a separate chunk the first time a page shows such a name, and
+ * draws an empty box of the icon's size until it arrives (a brief pop-in, once per
+ * visit). Prefer an eager name where one fits, especially in the sidebar and in
+ * table row actions, which are on every screen.
+ *
+ * The list is mirrored by `EAGER_ICONS` in the Nuxt layer
+ * (core/utils/eagerIcons.ts). Change one, change the other.
+ */
 enum LucideIcons: string
 {
+    /** Names bundled in the frontend — instant. Everything else is lazy-loaded (see above). */
+    public const EAGER = [
+        'BadgeCheck', 'BadgeDollarSign', 'Bell', 'Bike', 'Box', 'Calendar',
+        'CalendarClock', 'Check', 'Clock', 'CreditCard', 'DollarSign', 'Eye',
+        'FileText', 'Globe', 'Image', 'KeyRound', 'Layers', 'LayoutDashboard',
+        'LifeBuoy', 'Mail', 'Map', 'MapPin', 'Megaphone', 'MessageSquare',
+        'MessagesSquare', 'Package', 'Pen', 'Pencil', 'Percent', 'Phone',
+        'Plus', 'Receipt', 'Settings', 'ShieldCheck', 'ShoppingBag', 'ShoppingCart',
+        'SlidersHorizontal', 'Star', 'Store', 'Tag', 'Tags', 'Ticket',
+        'Trash2', 'Truck', 'User', 'UserCog', 'UserPlus', 'Users',
+        'Wallet', 'X',
+    ];
+
+    /** Whether the frontend draws this icon without fetching the lazy icon chunk. */
+    public function isEager(): bool
+    {
+        return in_array($this->value, self::EAGER, true);
+    }
+
     case AArrowDown = 'AArrowDown';
     case AArrowUp = 'AArrowUp';
     case ALargeSmall = 'ALargeSmall';

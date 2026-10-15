@@ -123,6 +123,18 @@ abstract class ResourceTable {
         return null;
     }
 
+    /** A search box in the page header over the searchable text columns (§3.9). */
+    protected function quickSearch(): bool
+    {
+        return false;
+    }
+
+    /** Offer "All" in the rows-per-page select, capped at this many rows (§3.8). Null ⇒ not offered. */
+    protected function showAllLimit(): ?int
+    {
+        return null;
+    }
+
     /** Offer the cards view alongside the rows (§3.4). */
     protected function enableCards(): bool
     {
@@ -189,6 +201,16 @@ abstract class ResourceTable {
         if ($perPage = $this->perPage())
         {
             $table->perPage($perPage);
+        }
+
+        if ($limit = $this->showAllLimit())
+        {
+            $table->allowShowAll($limit);
+        }
+
+        if ($this->quickSearch())
+        {
+            $table->quickSearch();
         }
 
         if ($this->enableCards())

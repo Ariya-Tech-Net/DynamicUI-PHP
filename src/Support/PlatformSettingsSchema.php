@@ -2,6 +2,7 @@
 
 namespace AriyaTech\DynamicUI\Support;
 
+use AriyaTech\DynamicUI\Models\Platform\DynamicPlatform;
 use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
 
 /**
@@ -22,11 +23,12 @@ use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
  *    its light counterpart, and dark ink on transparent vanishes on a dark
  *    sidebar (§11.9).
  *
- * Types: string | email | select | image.
+ * Types: string | email | select | image. A `select` names the lang key of its
+ * empty first option in `empty` ("no preset" and "default look" read differently).
  */
 class PlatformSettingsSchema
 {
-    /** @return array<int, array{key: string, group: string, type: string, default?: mixed, options?: array<string, string>}> */
+    /** @return array<int, array{key: string, group: string, type: string, default?: mixed, options?: array<string, string>, empty?: string, options_lang?: string, descriptions_lang?: string, display?: string}> */
     public static function definitions(): array
     {
         return [
@@ -37,7 +39,12 @@ class PlatformSettingsSchema
             // '' = no preset: the frontend's own palette (or its configured
             // default preset) applies. The list comes from DynamicTheme, so a
             // preset added there appears here with no second edit.
-            ['key' => 'theme.preset', 'group' => 'theme', 'type' => 'select', 'default' => '', 'options' => DynamicTheme::presetOptions()],
+            ['key' => 'theme.preset', 'group' => 'theme', 'type' => 'select', 'default' => '', 'options' => DynamicTheme::presetOptions(), 'empty' => 'no_preset'],
+
+            // The component LOOK — inputs, buttons, tables (§11.11). Independent of
+            // the colour preset above: any look is painted in any palette. '' =
+            // the frontend's default look.
+            ['key' => 'theme.ui', 'group' => 'theme', 'type' => 'select', 'default' => '', 'options' => DynamicPlatform::uiThemeOptions(), 'empty' => 'default_ui_theme', 'options_lang' => 'ui_themes', 'descriptions_lang' => 'ui_theme_descriptions', 'display' => 'ui-theme'],
 
             ['key' => 'branding.logo',      'group' => 'branding', 'type' => 'image'],
             ['key' => 'branding.logo_dark', 'group' => 'branding', 'type' => 'image'],

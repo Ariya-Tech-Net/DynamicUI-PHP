@@ -27,7 +27,7 @@ class PlatformSettingsPages
         return DynamicPage::tabbedForm(
             (new PlatformSettingsForm(
                 submitUrl: route('dynamic-ui.platform-settings.update'),
-                redirectTo: (string) config('dynamic-ui.platform_settings.path', '/platform-settings'),
+                redirectTo: (string) config('dynamic-ui.platform_settings.path', '/ui-settings'),
             ))->build(),
         )
             ->title(trans('dynamic-ui::platform.title'))
