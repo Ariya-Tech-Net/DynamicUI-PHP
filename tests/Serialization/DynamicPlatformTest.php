@@ -66,6 +66,21 @@ class DynamicPlatformTest extends TestCase
     }
 
     #[Test]
+    public function contact_details_are_trimmed_and_a_blank_one_is_absent(): void
+    {
+        $platform = DynamicPlatform::make('X')->contactEmail(' hi@acme.test ')->contactPhone('+1 555 0100')->toArray();
+
+        $this->assertSame('hi@acme.test', $platform['contactEmail']);
+        $this->assertSame('+1 555 0100', $platform['contactPhone']);
+
+        // Blank ⇒ absent (§11.3), so the frontend keeps its own fallback rather than
+        // rendering an empty mailto:.
+        $blank = DynamicPlatform::make('X')->contactEmail('  ')->contactPhone(null)->toArray();
+        $this->assertArrayNotHasKey('contactEmail', $blank);
+        $this->assertArrayNotHasKey('contactPhone', $blank);
+    }
+
+    #[Test]
     public function a_platform_emits_only_what_it_was_given(): void
     {
         $platform = DynamicPlatform::make('Acme Clinic')->toArray();

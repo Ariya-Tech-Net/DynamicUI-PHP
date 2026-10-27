@@ -36,6 +36,8 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     public ?string $faviconDark = null;
     public ?DynamicTheme $theme = null;
     public ?string $uiTheme = null;
+    public ?string $contactEmail = null;
+    public ?string $contactPhone = null;
 
     /**
      * The component looks the frontend ships (§11.11) — slug => label.
@@ -144,6 +146,30 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * How a visitor reaches the platform — the footer, a help page, the splash.
+     *
+     * Here rather than in a host endpoint of its own because it is the same kind of
+     * answer as the name: per-tenant, needed before a session exists (a login
+     * screen's "contact us"), and edited on the same ui-settings screen. A blank
+     * value is sent as NOTHING (§11.3), so the frontend keeps its own fallback
+     * instead of rendering an empty `mailto:`.
+     */
+    public function contactEmail(?string $email): self
+    {
+        $this->contactEmail = is_string($email) && trim($email) !== '' ? trim($email) : null;
+
+        return $this;
+    }
+
+    /** A phone number, as displayed — see {@see contactEmail()}. */
+    public function contactPhone(?string $phone): self
+    {
+        $this->contactPhone = is_string($phone) && trim($phone) !== '' ? trim($phone) : null;
+
+        return $this;
+    }
+
     /** @return array<string, string> slug => label, for a settings picker. */
     public static function uiThemeOptions(): array
     {
@@ -154,13 +180,15 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     {
         // `!== null`, never bare array_filter() — see DynamicTheme::toArray().
         return array_filter([
-            'name'        => $this->name,
-            'icon'        => $this->icon,
-            'iconDark'    => $this->iconDark,
-            'favicon'     => $this->favicon,
-            'faviconDark' => $this->faviconDark,
-            'theme'       => $this->theme?->toArray(),
-            'uiTheme'     => $this->uiTheme,
+            'name'         => $this->name,
+            'icon'         => $this->icon,
+            'iconDark'     => $this->iconDark,
+            'favicon'      => $this->favicon,
+            'faviconDark'  => $this->faviconDark,
+            'theme'        => $this->theme?->toArray(),
+            'uiTheme'      => $this->uiTheme,
+            'contactEmail' => $this->contactEmail,
+            'contactPhone' => $this->contactPhone,
         ], fn ($v) => $v !== null);
     }
 }

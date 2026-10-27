@@ -2933,7 +2933,11 @@ GET {platformUrl}        // NUXT_PUBLIC_DYNAMIC_UI_PLATFORM_URL — no default; 
     },
 
     // The component LOOK — inputs, buttons, tables. Optional; see 11.11.
-    "uiTheme": "material"
+    "uiTheme": "material",
+
+    // How a visitor reaches the platform — footers, help pages. Optional; see 11.12.
+    "contactEmail": "hello@acme.test",
+    "contactPhone": "+1 555 0100"
   }
 }
 ```
@@ -3069,7 +3073,7 @@ are exported from the package and do the validation and the hex→channels conve
 variants, and `usePlatform()` is the composable a host reads the resolved brand from:
 
 ```ts
-const { name, icon, favicon, theme, themeColor } = usePlatform()
+const { name, icon, favicon, theme, themeColor, contactEmail, contactPhone } = usePlatform()
 ```
 
 It **reads** the plugin's state and never re-requests — a component that fetched on its
@@ -3208,6 +3212,23 @@ const { uiTheme } = usePlatform()        // "material" — always a known name
 The list lives twice — `UI_THEMES` in the layer's `core/utils/uiThemes.ts` and
 `DynamicPlatform::UI_THEMES` in PHP (the settings picker needs it) — and the two must be
 kept in step, like the colour presets in 11.8.
+
+### 11.12 Contact details (`contactEmail`, `contactPhone`)
+
+The platform's public email and phone, as plain display strings — what a storefront
+footer, a help page or a login screen's "contact us" shows. They ride on this payload
+rather than a host endpoint of its own for the same reason the name does: per-tenant,
+needed before a session exists, and edited on the same ui-settings screen (the
+`contact_email` / `contact_phone` settings, General tab).
+
+Blank ⇒ absent (11.3): the frontend's own fallback applies instead of an empty
+`mailto:`. Read them with `usePlatform().contactEmail` / `.contactPhone` (11.7).
+
+```php
+DynamicPlatform::make('Acme')
+    ->contactEmail($settings->email)
+    ->contactPhone($settings->phone);
+```
 
 ## 12. Dashboards (`DynamicDashboard`)
 

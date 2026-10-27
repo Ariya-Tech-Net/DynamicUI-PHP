@@ -17,7 +17,9 @@ class PlatformBrand
             ->icon(self::url(PlatformSettings::get('branding.logo')))
             ->iconDark(self::url(PlatformSettings::get('branding.logo_dark')))
             ->favicon(self::url(PlatformSettings::get('branding.icon')))
-            ->faviconDark(self::url(PlatformSettings::get('branding.icon_dark')));
+            ->faviconDark(self::url(PlatformSettings::get('branding.icon_dark')))
+            ->contactEmail(self::text(PlatformSettings::get('contact_email')))
+            ->contactPhone(self::text(PlatformSettings::get('contact_phone')));
 
         $preset = PlatformSettings::get('theme.preset');
 
@@ -45,6 +47,12 @@ class PlatformBrand
         $preset = PlatformSettings::get('theme.preset');
 
         return is_string($preset) && $preset !== '' ? DynamicTheme::preset($preset)->primary : null;
+    }
+
+    /** A stored setting as a string, or null for anything that is not one. */
+    private static function text(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     /**

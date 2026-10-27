@@ -11,6 +11,21 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.21.0] — 2026-10-27
+
+Contact details in the platform payload. Pairs with `@ariyatech/dynamic-ui` 1.21.0.
+Contract: NUXT_INTEGRATION.md §11.2, §11.12.
+
+### Added
+
+- **`contactEmail` / `contactPhone` in the §11 platform payload** —
+  `DynamicPlatform::contactEmail()` / `contactPhone()`, filled by `PlatformBrand` from the
+  ui-settings screen's `contact_email` / `contact_phone`. Those two were editable but
+  never reached the frontend; a host had to serve them from an endpoint of its own.
+  Trimmed; blank ⇒ absent.
+
+---
+
 ## [v1.20.0] — 2026-10-15
 
 Server-selected UI themes and the ui-settings rename, quick search and "show all" for
