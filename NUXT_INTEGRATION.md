@@ -3776,3 +3776,168 @@ A host driving this itself reads the flag with `refreshTargets(response)` /
 
 Requests the **host** makes directly — its own stores, its own `$fetch` — do not pass
 through the layer's adapter and are not inspected. Call the helpers there yourself.
+
+---
+
+## 16. Support tickets and voice input
+
+A complete ticket system, shipped by the package end to end: storage, endpoints,
+the agent inbox table, and the frontend's list / create form / thread. Everything
+on a ticket is **polymorphic** — the owner who raised it (a customer, a driver, a
+plain `User`, a vendor), the agent it is assigned to, the author of every message
+and the record it is about (an order) — so one setup serves every portal a host
+runs.
+
+### 16.1 Portals
+
+The backend mounts one route group per entry of `dynamic-ui.tickets.portals`
+(`DYNAMIC_UI_TICKETS_ENABLED=true`). A portal has a **role**:
+
+| role    | sees                         | can                                                     |
+|---------|------------------------------|---------------------------------------------------------|
+| `owner` | only tickets its user raised | open, reply (reopens a resolved/closed one), close      |
+| `agent` | every ticket                 | reply, internal notes, triage, assign, inline-edit, delete |
+
+Who the user is comes from the portal's **guard**, never from the request — a
+portal is a route property (`ResolveTicketPortal:<key>`), so a customer's token
+cannot ask the agent endpoints for anything. An owner asking for another owner's
+ticket gets the same 404 as for one that does not exist.
+
+```php
+'portals' => [
+    'customer' => ['role' => 'owner', 'guard' => 'customers-api', 'prefix' => 'customer/tickets'],
+    'admin'    => [
+        'role' => 'agent', 'guard' => 'admins-api', 'prefix' => 'admin/tickets',
+        'as' => 'admin.tickets',            // route names your permission system gates
+        'ticket_link' => '/tickets/:id',    // frontend path of a thread (table links)
+        'owner_links' => ['customer' => '/customers/:id/show'],
+    ],
+],
+```
+
+### 16.2 Endpoints
+
+| method | path (under the portal prefix) | role  | body / query |
+|--------|--------------------------------|-------|--------------|
+| GET    | `meta`                         | both  | — |
+| GET    | `/`                            | owner | `?status=active\|open\|in_progress\|resolved\|closed&page=` |
+| GET    | `/`                            | agent | the §4 table filter request |
+| GET    | `table-data`                   | agent | — (§3 `table_data`) |
+| POST   | `/`                            | owner | `{subject, body, category?, priority?, related_type?, related_id?, voice?}` |
+| GET    | `{ticket}`                     | both  | — |
+| POST   | `{ticket}/reply`               | both  | `{body, internal?, voice?}` — `internal` is agent-only; an owner sending it gets 422 |
+| POST   | `{ticket}/close`               | owner | — |
+| POST   | `{ticket}/update`              | agent | `{status?, priority?, category?, assignee?}` — `assignee`: `"me"`, `null`, or another agent's key |
+| POST   | `inline`                       | agent | `{id, column: status\|priority, value}` |
+| DELETE | `{ticket}`                     | agent | — |
+| POST   | `transcribe`                   | both  | multipart `{audio, language}` → `{text, language}` (§16.6) |
+
+`category` / `priority` are validated against the CONFIGURED lists; statuses are
+the fixed workflow `open → in_progress → resolved | closed`.
+
+### 16.3 `meta`
+
+```json
+{ "meta": {
+  "portal": { "key": "customer", "role": "owner" },
+  "statuses":   [{ "value": "open", "label": "Open", "color": { "background_color": "#DBEAFE", "text_color": "#1E40AF" } }],
+  "priorities": [ … same shape … ],
+  "categories": [ … same shape … ],
+  "defaults": { "priority": "normal", "category": "general" },
+  "limits":   { "subject": 150, "body": 5000 },
+  "related":  [{ "type": "order", "label": "Order" }],
+  "voice": { "enabled": true, "languages": { "en": "en-US", "ar": "ar-IQ", "ku": "ckb-IQ" },
+             "serverLanguages": ["ku"], "transcribeUrl": "https://api…/customer/tickets/transcribe", "maxSeconds": 55 }
+} }
+```
+
+Colours travel with the options so the frontend keeps no status → colour table of
+its own. `transcribeUrl` is `null` when no server speech driver is configured.
+
+### 16.4 The ticket
+
+```json
+{ "ticket": {
+  "id": "uuid", "reference": "T-7F3A2C", "subject": "…",
+  "category": "payment", "category_label": "Payment",
+  "priority": "high", "priority_label": "High",
+  "status": "in_progress", "status_label": "In progress", "is_closed": false,
+  "awaiting": "owner",
+  "owner":   { "kind": "customer", "role": "customer", "kind_label": "Customer", "id": 7, "name": "Sara", "avatar": null, "url": null },
+  "related": { "type": "order", "id": "42", "label": "OT-1042", "url": "/orders/42" },
+  "messages": [{
+    "id": "uuid", "side": "owner|agent|system", "body": "…", "is_internal": false, "is_mine": true,
+    "sender": { "kind": "customer", "name": "Sara", … },
+    "event": null,
+    "voice": { "language": "ku", "engine": "server" },
+    "created_at": "…"
+  }],
+  "permissions": { "can_reply": true, "can_close": true, "can_update": false, "can_delete": false, "can_internal": false },
+  "assignee": { …participant…, "is_me": true },
+  "portal": "customer",
+  "last_message_at": "…", "closed_at": null, "created_at": "…"
+} }
+```
+
+- **Audience is decided by the server.** An owner portal never receives internal
+  notes — not in `messages`, not as `latest_message`, not in `messages_count` — and
+  never receives `assignee` / `portal`. `permissions` says which controls to draw;
+  the frontend never asks "am I an admin?".
+- `is_mine` is computed against the signed-in user, so bubbles align correctly
+  even when agents and owners are the same model.
+- A `system` message records a status change: `event: {type: "status", from, to,
+  from_label, to_label}`; render it from `event`, in the viewer's language.
+- `owner.role` is the pre-package alias of `owner.kind`, kept for clients already
+  in the field.
+
+### 16.5 Related records
+
+`related_type` / `related_id` link a ticket to what it is about, through the
+`TicketRelatedResolver` contract. The default reads `dynamic-ui.tickets.related`;
+its `owned_by` map (owner kind → foreign key) is what stops an owner linking a
+record that is not theirs. Not found and not yours are the same 422.
+`related_aliases` (`['order_id' => 'order']`) maps a legacy request field onto the
+same pair, for clients built before it existed — it goes through the same check.
+
+### 16.6 Voice input
+
+Dictation in **Arabic, English and Kurdish (Sorani)**, into ticket messages and any
+form field marked `->voice()` (§2: `voice: true` or `voice: {languages: ["ar","ku"]}`).
+
+The frontend picks an engine **per language**:
+
+- **browser** — the Web Speech API, for languages the browser dictates (English,
+  Arabic on Chromium). Words appear as they are spoken; no audio is uploaded by us.
+- **server** — for codes in `serverLanguages` (Kurdish by default) and for every
+  language on a browser without `SpeechRecognition`: the audio is recorded and
+  POSTed to `transcribeUrl` as multipart `{audio, language}`; the answer is
+  `{text, language}`. Errors are `502 {message}` — the provider's own error text
+  is logged, never returned.
+
+The backend driver is `dynamic-ui.voice.driver`: `google` (Speech-to-Text V2,
+`chirp_2` — the model Google lists `ckb-IQ` under) or `openai` (any
+OpenAI-compatible `/audio/transcriptions`). Without one, server languages are
+listed as **unavailable** before the user speaks, rather than failing after.
+
+The user picks the language they SPEAK, independently of the UI language; the
+choice is remembered per browser. Ticket screens take `transcribeUrl` from their
+portal's `meta`; ordinary forms need `NUXT_PUBLIC_DYNAMIC_UI_VOICE_TRANSCRIBE_URL`
+pointing at `dynamic-ui.voice.route`.
+
+### 16.7 Frontend components
+
+```vue
+<!-- owner portals -->
+<TicketList api="customer/tickets" link="/tickets/:id" create-link="/tickets/new" />
+<TicketCreateForm api="customer/tickets" :related="{ type: 'order', id }" link="/tickets/:id" />
+<!-- either side -->
+<TicketThread api="admin/tickets" :ticket-id="id" back-link="/tickets" />
+```
+
+`api` is the portal's base path, sent through the host's HTTP adapter (which
+carries that portal's token). The **agent inbox** is not a component: it is a §10
+dynamic page — the backend resolves `dynamic-ui.tickets.page.path` to a §3 table
+with inline-editable status and priority.
+
+`TicketCreateForm`'s "Describe your problem by voice" records once and fills the
+whole form: the message gets the full text, the subject its first sentence.

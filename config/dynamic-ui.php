@@ -209,6 +209,161 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Support tickets (§16)
+    |--------------------------------------------------------------------------
+    |
+    | A complete ticket system: an owner (any model — customer, driver, user,
+    | vendor) raises a ticket and talks to support; an agent (whatever model the
+    | host's staff are) triages, assigns, replies and writes internal notes.
+    | Stored in the package's `dynamic_ui_tickets` / `dynamic_ui_ticket_messages`.
+    |
+    | OFF by default. Turn it on, then declare one PORTAL per audience — each is a
+    | route group behind that audience's guard:
+    |
+    |   'portals' => [
+    |       'customer' => [
+    |           'role'   => 'owner',             // sees only their own tickets
+    |           'guard'  => 'customers-api',     // → middleware api + auth:customers-api
+    |           'prefix' => 'customer/tickets',
+    |       ],
+    |       'admin' => [
+    |           'role'        => 'agent',        // sees every ticket
+    |           'guard'       => 'admins-api',
+    |           'prefix'      => 'admin/tickets',
+    |           'as'          => 'admin.tickets', // route names — keep the ones your
+    |                                             // permission system already gates
+    |           'middleware'  => ['api', 'auth:admins-api'], // replaces the guard default
+    |           'ability'     => null,           // optional Gate ability → 403
+    |           'ticket_link' => '/tickets/:id', // FRONTEND path of a thread
+    |           'owner_links' => ['customer' => '/customers/:id/show'],
+    |       ],
+    |   ],
+    |
+    | Every route a portal gets is listed in Support/Tickets/TicketRoutes.php.
+    |
+    */
+
+    'tickets' => [
+
+        'enabled' => env('DYNAMIC_UI_TICKETS_ENABLED', false),
+
+        // Host the ticket routes live on (the API host). Null → any host.
+        'domain' => env('DYNAMIC_UI_TICKETS_DOMAIN'),
+
+        'portals' => [],
+
+        // The vocabularies. Statuses are the fixed workflow (open, in_progress,
+        // resolved, closed); these two are yours. Labels come from
+        // `dynamic-ui::tickets.categories.*` / `.priorities.*` — publish the
+        // lang files to reword them or to label a value the package has no
+        // string for.
+        'categories'       => ['general', 'account', 'payment', 'technical', 'other'],
+        'priorities'       => ['low', 'normal', 'high', 'urgent'],
+        'default_category' => 'general',
+        'default_priority' => 'normal',
+
+        // What a ticket can be ABOUT. `owned_by` (owner kind => FK column) is what
+        // stops a customer linking someone else's order — an owner of an unlisted
+        // kind cannot link that type at all. See ConfigTicketRelatedResolver.
+        //
+        //   'order' => [
+        //       'model'    => App\Models\Order::class,
+        //       'label'    => 'reference',
+        //       'owned_by' => ['customer' => 'customer_id'],
+        //       'links'    => ['admin' => '/orders/:id/show', 'customer' => '/orders/:id'],
+        //   ],
+        'related' => [],
+
+        // Legacy request fields naming a related record, for clients that predate
+        // `related_type` / `related_id`: ['order_id' => 'order']. Checked exactly
+        // like the generic pair.
+        'related_aliases' => [],
+
+        // The agent inbox as a dynamic page (§10): `path` is the frontend URL the
+        // catch-all resolves, for `portal` (default: the first agent portal).
+        'page' => [
+            'path'   => env('DYNAMIC_UI_TICKETS_PATH', '/tickets'),
+            'portal' => env('DYNAMIC_UI_TICKETS_AGENT_PORTAL'),
+            'layout' => env('DYNAMIC_UI_TICKETS_LAYOUT', 'admin'),
+        ],
+
+        'per_page'         => 15,
+        'max_subject'      => 150,
+        'max_body'         => 5000,
+        'reference_prefix' => 'T-',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Voice input
+    |--------------------------------------------------------------------------
+    |
+    | Dictation into ticket messages and any dynamic form field marked
+    | `->voice()`. The frontend uses the BROWSER's speech recogniser where it can
+    | (free, instant, no audio leaves the device) and, for the languages listed in
+    | `server_languages`, records the audio and sends it to a transcribe endpoint
+    | backed by `driver`.
+    |
+    | Kurdish is the reason the server path exists: browsers do not reliably
+    | dictate Central Kurdish (Sorani), while Google Speech-to-Text V2 lists
+    | `ckb-IQ` on its `chirp` / `chirp_2` models. With no driver set, the server
+    | languages are simply shown as unavailable.
+    |
+    */
+
+    'voice' => [
+
+        'enabled' => env('DYNAMIC_UI_VOICE_ENABLED', true),
+
+        // null | 'google' | 'openai' — or bind your own SpeechTranscriber.
+        'driver' => env('DYNAMIC_UI_VOICE_DRIVER'),
+
+        // App language code => BCP-47 tag the recogniser is asked for.
+        'languages' => [
+            'en' => env('DYNAMIC_UI_VOICE_LOCALE_EN', 'en-US'),
+            'ar' => env('DYNAMIC_UI_VOICE_LOCALE_AR', 'ar-IQ'),
+            'ku' => env('DYNAMIC_UI_VOICE_LOCALE_KU', 'ckb-IQ'),
+        ],
+
+        // Codes the browser cannot dictate → recorded and sent to the server.
+        'server_languages' => array_values(array_filter(array_map('trim', explode(',', (string) env('DYNAMIC_UI_VOICE_SERVER_LANGUAGES', 'ku'))))),
+
+        // A standalone transcribe route for voice on ordinary dynamic forms
+        // (e.g. /api/voice/transcribe). Null → not registered; the ticket portals
+        // mount their own behind their own guard either way.
+        'route'      => env('DYNAMIC_UI_VOICE_ROUTE'),
+        'middleware' => array_values(array_filter(array_map('trim', explode(',', (string) env('DYNAMIC_UI_VOICE_MIDDLEWARE', 'api,auth'))))),
+
+        // Every call is billed by the provider — keep it throttled. "" → none.
+        'throttle'    => env('DYNAMIC_UI_VOICE_THROTTLE', '20,1'),
+        'max_kb'      => (int) env('DYNAMIC_UI_VOICE_MAX_KB', 10240),
+        // The frontend stops recording here — under Google's ~60s sync limit.
+        'max_seconds' => (int) env('DYNAMIC_UI_VOICE_MAX_SECONDS', 55),
+
+        'google' => [
+            // Service-account key: a file path or the raw JSON.
+            'credentials' => env('DYNAMIC_UI_VOICE_GOOGLE_CREDENTIALS'),
+            'project'     => env('DYNAMIC_UI_VOICE_GOOGLE_PROJECT'),
+            // ckb-IQ is region- AND model-specific; check Google's V2 language
+            // table before changing either.
+            'location'    => env('DYNAMIC_UI_VOICE_GOOGLE_LOCATION', 'asia-southeast1'),
+            'model'       => env('DYNAMIC_UI_VOICE_GOOGLE_MODEL', 'chirp_2'),
+            'timeout'     => 30,
+        ],
+
+        'openai' => [
+            'key'      => env('DYNAMIC_UI_VOICE_OPENAI_KEY'),
+            // Any OpenAI-compatible transcription API.
+            'base_url' => env('DYNAMIC_UI_VOICE_OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+            'model'    => env('DYNAMIC_UI_VOICE_OPENAI_MODEL', 'gpt-4o-transcribe'),
+            // App code => ISO-639-1 hint. Unlisted codes are sent with no hint.
+            'languages' => ['en' => 'en', 'ar' => 'ar'],
+            'timeout'  => 30,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Avatar colour (HasAvatar)
     |--------------------------------------------------------------------------
     |

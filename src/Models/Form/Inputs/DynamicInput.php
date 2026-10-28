@@ -37,6 +37,14 @@ class DynamicInput implements Arrayable, JsonSerializable {
     public ?string $prefix = null;
     public ?string $suffix = null;
 
+    /**
+     * Voice dictation on a text / textarea field: `true`, or the language codes to
+     * offer (`['ar', 'ku']`). Null → no microphone. See {@see voice()}.
+     *
+     * @var bool|string[]|null
+     */
+    public bool|array|null $voice = null;
+
     /** Whether `colSpan()` was called — see {@see effectiveColSpan()}. */
     private bool $colSpanSet = false;
 
@@ -100,7 +108,33 @@ class DynamicInput implements Arrayable, JsonSerializable {
             }
         }
 
+        // `true`, or `{languages: […]}` when restricted. Omitted when off, like
+        // every other optional key.
+        if ($this->voice)
+        {
+            $data['voice'] = is_array($this->voice) ? ['languages' => array_values($this->voice)] : true;
+        }
+
         return $data;
+    }
+
+    /**
+     * Add a microphone that dictates into this field (text / textarea).
+     *
+     * The frontend uses the browser's recogniser where it can and the
+     * `dynamic-ui.voice` server endpoint for the rest (Kurdish) — so set
+     * `NUXT_PUBLIC_DYNAMIC_UI_VOICE_TRANSCRIBE_URL` for those languages to appear.
+     *
+     *   DynamicInput::textarea('notes', 'Notes')->voice()
+     *   DynamicInput::text('address', 'Address')->voice(['ar', 'ku'])
+     *
+     * @param bool|string[] $languages true for every configured language, or a list of codes
+     */
+    public function voice(bool|array $languages = true): static
+    {
+        $this->voice = $languages === [] ? null : $languages;
+
+        return $this;
     }
 
     // ---------------------------------------------------------------------

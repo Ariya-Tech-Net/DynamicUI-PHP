@@ -23,6 +23,10 @@
         <testsuite name="platform">
             <directory>tests/Platform</directory>
         </testsuite>
+        <!-- Support tickets + voice transcription: routes per portal, ownership boundaries, workflow. -->
+        <testsuite name="tickets">
+            <directory>tests/Tickets</directory>
+        </testsuite>
         <testsuite name="backup">
             <directory>tests/Backup</directory>
         </testsuite>

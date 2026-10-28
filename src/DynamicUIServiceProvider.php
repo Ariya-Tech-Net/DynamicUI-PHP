@@ -5,12 +5,22 @@ namespace AriyaTech\DynamicUI;
 use AriyaTech\DynamicUI\Console\Commands\BackupDatabaseToTelegram;
 use AriyaTech\DynamicUI\Contracts\LanguageResolver;
 use AriyaTech\DynamicUI\Contracts\PageResolver;
+use AriyaTech\DynamicUI\Contracts\SpeechTranscriber;
+use AriyaTech\DynamicUI\Contracts\TicketRelatedResolver;
+use AriyaTech\DynamicUI\Http\Controllers\VoiceTranscriptionController;
 use AriyaTech\DynamicUI\Http\Controllers\DynamicPageController;
 use AriyaTech\DynamicUI\Http\Controllers\PlatformSettingsController;
 use AriyaTech\DynamicUI\Schemas\Platform\PlatformSettingsPages;
+use AriyaTech\DynamicUI\Schemas\Tickets\TicketPages;
 use AriyaTech\DynamicUI\Support\ConfigLanguageResolver;
 use AriyaTech\DynamicUI\Support\ConfigPageResolver;
 use AriyaTech\DynamicUI\Models\Backup\BackupSetting;
+use AriyaTech\DynamicUI\Support\Tickets\ConfigTicketRelatedResolver;
+use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
+use AriyaTech\DynamicUI\Support\Tickets\TicketRoutes;
+use AriyaTech\DynamicUI\Support\Voice\GoogleSpeechTranscriber;
+use AriyaTech\DynamicUI\Support\Voice\NullTranscriber;
+use AriyaTech\DynamicUI\Support\Voice\OpenAiTranscriber;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -42,6 +52,18 @@ class DynamicUIServiceProvider extends ServiceProvider
         // Same deal for dynamic-page resolution (§10): an app whose routes live in
         // the database binds its own resolver and keeps it.
         $this->app->bindIf(PageResolver::class, ConfigPageResolver::class);
+
+        // Tickets (§16): what an owner may link a ticket to, and server-side speech
+        // recognition. Both `bindIf`, so a host's own binding wins.
+        $this->app->bindIf(TicketRelatedResolver::class, ConfigTicketRelatedResolver::class);
+
+        // Resolved per call, not at register time: the driver is config, and a test
+        // or a tenant switch can change it after the provider has run.
+        $this->app->bindIf(SpeechTranscriber::class, fn () => match (config('dynamic-ui.voice.driver')) {
+            'openai' => new OpenAiTranscriber(),
+            'google' => new GoogleSpeechTranscriber(),
+            default  => new NullTranscriber(),
+        });
     }
 
     public function boot(): void
@@ -78,6 +100,8 @@ class DynamicUIServiceProvider extends ServiceProvider
 
         $this->registerDynamicPageRoute();
         $this->registerPlatformSettings();
+        $this->registerTickets();
+        $this->registerVoiceRoute();
 
         if ($this->app->runningInConsole())
         {
@@ -184,6 +208,54 @@ class DynamicUIServiceProvider extends ServiceProvider
                 ->get($public, [PlatformSettingsController::class, 'platform'])
                 ->name('dynamic-ui.platform');
         }
+    }
+
+    /**
+     * Mount the ticket portals (§16) when `dynamic-ui.tickets.enabled` is on, and
+     * the agent inbox's dynamic-page resolver when an agent portal exists.
+     *
+     * Same "the host wins" rule as the platform settings: a resolver the host
+     * already registered for the inbox path is kept.
+     */
+    private function registerTickets(): void
+    {
+        if (! config('dynamic-ui.tickets.enabled', false))
+        {
+            return;
+        }
+
+        $path = trim((string) config('dynamic-ui.tickets.page.path', '/tickets'), '/');
+        $resolvers = (array) config('dynamic-ui.pages.resolvers', []);
+        $taken = array_filter(array_keys($resolvers), static fn ($pattern) => trim((string) $pattern, '/') === $path);
+
+        if ($path !== '' && ! $taken && TicketPortal::defaultAgent())
+        {
+            config(['dynamic-ui.pages.resolvers' => [$path => [TicketPages::class, 'index']] + $resolvers]);
+        }
+
+        if (class_exists(Route::class))
+        {
+            TicketRoutes::register();
+        }
+    }
+
+    /**
+     * The standalone transcribe endpoint for voice input on ANY dynamic form —
+     * only when `dynamic-ui.voice.route` is set. The ticket portals mount their own
+     * copy behind their own guard, so tickets never need this one.
+     */
+    private function registerVoiceRoute(): void
+    {
+        $route = config('dynamic-ui.voice.route');
+
+        if (! is_string($route) || trim($route) === '' || ! class_exists(Route::class))
+        {
+            return;
+        }
+
+        Route::middleware([...(array) config('dynamic-ui.voice.middleware', ['api', 'auth']), ...TicketRoutes::throttle()])
+            ->post($route, VoiceTranscriptionController::class)
+            ->name('dynamic-ui.voice.transcribe');
     }
 
     /**

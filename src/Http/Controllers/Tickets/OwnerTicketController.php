@@ -1,0 +1,101 @@
+<?php
+
+namespace AriyaTech\DynamicUI\Http\Controllers\Tickets;
+
+use AriyaTech\DynamicUI\Contracts\TicketRelatedResolver;
+use AriyaTech\DynamicUI\Http\Resources\Tickets\TicketResource;
+use AriyaTech\DynamicUI\Models\Ticket\Ticket;
+use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
+use AriyaTech\DynamicUI\Support\Tickets\TicketRules;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * An owner portal — the signed-in customer / driver / user and THEIR tickets only.
+ */
+class OwnerTicketController extends TicketController
+{
+    protected function find(Request $request, string $id): Ticket
+    {
+        return $this->tickets->findForOwner(TicketPortal::fromRequest($request)->user(), $id);
+    }
+
+    /** GET {prefix} — my tickets, newest activity first. `?status=active|open|…` */
+    public function index(Request $request): JsonResponse
+    {
+        $portal = TicketPortal::fromRequest($request);
+        $owner = $portal->user();
+        $page = $this->tickets->ownerIndex($owner, $request->validate(TicketRules::ownerIndex()));
+
+        $page->setCollection($page->getCollection()->map(
+            fn (Ticket $ticket) => TicketResource::for($ticket, $portal, $owner)->toArray($request),
+        ));
+
+        return response()->json(['tickets' => $page]);
+    }
+
+    /** POST {prefix} — open a ticket with its first message. */
+    public function store(Request $request): JsonResponse
+    {
+        $portal = TicketPortal::fromRequest($request);
+        $owner = $portal->user();
+        $this->applyRelatedAliases($request);
+        $data = $request->validate(TicketRules::open());
+
+        $related = null;
+        if (! empty($data['related_type']))
+        {
+            $related = app(TicketRelatedResolver::class)->resolve($data['related_type'], $data['related_id'], $owner);
+
+            // "Not found" and "not yours" are one message, so the error does not
+            // confirm that someone else's record exists.
+            if (! $related)
+            {
+                throw ValidationException::withMessages(['related_id' => trans('dynamic-ui::tickets.api.related_not_found')]);
+            }
+        }
+
+        $ticket = $this->service->open($owner, [
+            ...$data,
+            'meta' => isset($data['voice']) ? ['voice' => $data['voice']] : null,
+        ], $portal, $related);
+
+        return $this->ticketResponse($request, $ticket, trans('dynamic-ui::tickets.api.created'), 201);
+    }
+
+    /**
+     * `dynamic-ui.tickets.related_aliases` — a legacy field naming the related
+     * record (`order_id` → type `order`), for clients built before `related_type` /
+     * `related_id` existed. Rewritten onto the generic pair BEFORE validation, so it
+     * goes through exactly the same ownership check; an explicit `related_type` wins.
+     */
+    private function applyRelatedAliases(Request $request): void
+    {
+        if ($request->filled('related_type'))
+        {
+            return;
+        }
+
+        foreach ((array) config('dynamic-ui.tickets.related_aliases', []) as $field => $type)
+        {
+            if (is_string($field) && is_string($type) && $request->filled($field) && is_scalar($request->input($field)))
+            {
+                $request->merge(['related_type' => $type, 'related_id' => (string) $request->input($field)]);
+
+                return;
+            }
+        }
+    }
+
+    /** POST {prefix}/{ticket}/close — "this is sorted". Replying reopens it. */
+    public function close(Request $request, string $ticket): JsonResponse
+    {
+        $portal = TicketPortal::fromRequest($request);
+        $model = $this->find($request, $ticket);
+
+        $this->service->close($model, $portal->user());
+
+        return $this->ticketResponse($request, $model->fresh(), trans('dynamic-ui::tickets.api.closed'));
+    }
+}

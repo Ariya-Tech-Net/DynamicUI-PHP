@@ -11,6 +11,42 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.22.0] — 2026-10-28
+
+Support tickets and voice input. Pairs with `@ariyatech/dynamic-ui` 1.22.0.
+Contract: NUXT_INTEGRATION.md §16 (new), §2 (`voice` on an input).
+
+### Added
+
+- **Support tickets** (`dynamic-ui.tickets`, off by default). Polymorphic owner,
+  assignee, message author and related record, in the package's own
+  `dynamic_ui_tickets` / `dynamic_ui_ticket_messages` (loaded migration, prefixed per
+  the package rule). One route group per configured **portal** — `owner` (own tickets:
+  open / reply / close) or `agent` (all tickets: reply, internal notes, triage,
+  assignment, inline table edits, delete) — each behind its own guard, with `as` to
+  keep route names a host's permission system already gates. The agent inbox is a §10
+  dynamic page (`TicketPages`, `TicketTable`) at `tickets.page.path`.
+  - `TicketService` owns the workflow (owner reply reopens, first agent reply →
+    in_progress, internal notes change nothing, a `system` entry per status change)
+    and fires `TicketOpened` / `TicketReplied` / `TicketUpdated` after commit.
+  - `TicketRelatedResolver` contract (default: config, with `owned_by` so an owner
+    can only link their own records).
+  - `HasTickets` trait for owner models; `TicketOptions` for labels and badge colours
+    keyed by label; strings in en / ar / ku (`dynamic-ui::tickets.*`).
+  - Owner portals never receive internal notes — thread, preview or count.
+  - `related_aliases` maps a legacy field (`order_id`) onto `related_type` /
+    `related_id`, through the same ownership check.
+- **Server speech transcription** (`dynamic-ui.voice`): `SpeechTranscriber` contract,
+  `google` (Speech-to-Text V2 `chirp_2`, the model Google lists `ckb-IQ` Central
+  Kurdish under; service-account JWT minted in-package, no new dependency) and
+  `openai` (any OpenAI-compatible `/audio/transcriptions`) drivers. A throttled
+  `transcribe` endpoint under every ticket portal, plus an optional standalone one at
+  `voice.route` for ordinary forms. Provider errors are logged, never returned.
+- **`DynamicInput::voice()`** — `voice: true` / `{languages: [...]}` on a text or
+  textarea field; omitted when off.
+
+---
+
 ## [v1.21.0] — 2026-10-27
 
 Contact details in the platform payload. Pairs with `@ariyatech/dynamic-ui` 1.21.0.
