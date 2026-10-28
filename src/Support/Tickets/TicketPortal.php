@@ -38,6 +38,7 @@ final class TicketPortal
         public readonly ?string $ability,
         public readonly ?string $ticketLink,
         public readonly array   $ownerLinks,
+        public readonly ?array  $categories = null,
     ) {
     }
 
@@ -65,6 +66,9 @@ final class TicketPortal
             ability: $config['ability'] ?? null,
             ticketLink: $config['ticket_link'] ?? null,
             ownerLinks: (array) ($config['owner_links'] ?? []),
+            // The categories this portal may PICK — e.g. a `warranty` category only
+            // the app itself opens. Null → all of `tickets.categories`.
+            categories: isset($config['categories']) ? array_values((array) $config['categories']) : null,
         );
     }
 
@@ -161,6 +165,14 @@ final class TicketPortal
     public function route(string $name, mixed $parameters = []): string
     {
         return route($this->routeName . $name, $parameters);
+    }
+
+    /** @return string[] categories selectable on this portal (a subset of the configured ones) */
+    public function selectableCategories(): array
+    {
+        $all = TicketOptions::categories();
+
+        return $this->categories === null ? $all : array_values(array_intersect($all, $this->categories));
     }
 
     /** The frontend path of a ticket on this portal, when configured. */

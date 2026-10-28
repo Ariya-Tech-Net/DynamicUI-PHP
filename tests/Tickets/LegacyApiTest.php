@@ -16,6 +16,8 @@ class LegacyApiTest extends TicketsTestCase
         parent::defineEnvironment($app);
 
         $app['config']->set('dynamic-ui.tickets.portals.customer.ticket_link', '/tickets/:id');
+        $app['config']->set('dynamic-ui.tickets.categories', ['general', 'warranty', 'other']);
+        $app['config']->set('dynamic-ui.tickets.portals.customer.categories', ['general', 'other']);
     }
 
     public function test_label_accessors_and_static_maps(): void
@@ -28,6 +30,24 @@ class LegacyApiTest extends TicketsTestCase
         $this->assertArrayHasKey('Open', Ticket::statusLabelColors());
         $this->assertArrayHasKey('High', Ticket::priorityLabelColors());
         $this->assertSame('In progress', Ticket::statusLabel(Ticket::STATUS_IN_PROGRESS));
+    }
+
+    public function test_a_portal_picks_only_its_categories_and_lands_in_the_thread(): void
+    {
+        $sara = TestCustomer::create(['name' => 'Sara']);
+
+        $meta = $this->actingAs($sara, 'customers')->getJson('/api/customer/tickets/meta')->json('meta.categories');
+        $this->assertSame(['general', 'other'], array_column($meta, 'value'));
+
+        $this->actingAs($sara, 'customers')
+            ->postJson('/api/customer/tickets', ['subject' => 'x', 'body' => 'y', 'category' => 'warranty'])
+            ->assertStatus(422);
+
+        $created = $this->actingAs($sara, 'customers')
+            ->postJson('/api/customer/tickets', ['subject' => 'x', 'body' => 'y'])
+            ->assertCreated()
+            ->json();
+        $this->assertSame('/tickets/' . $created['ticket']['id'], $created['redirect_to']);
     }
 
     public function test_an_owner_table_has_no_agent_columns_and_answers_the_filter_request(): void

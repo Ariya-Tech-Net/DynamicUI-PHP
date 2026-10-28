@@ -75,7 +75,7 @@ class OwnerTicketController extends TicketController
         $portal = TicketPortal::fromRequest($request);
         $owner = $portal->user();
         $this->applyRelatedAliases($request);
-        $data = $request->validate(TicketRules::open());
+        $data = $request->validate(TicketRules::open($portal));
 
         $related = null;
         if (! empty($data['related_type']))
@@ -95,7 +95,16 @@ class OwnerTicketController extends TicketController
             'meta' => isset($data['voice']) ? ['voice' => $data['voice']] : null,
         ], $portal, $related);
 
-        return $this->ticketResponse($request, $ticket, trans('dynamic-ui::tickets.api.created'), 201);
+        $response = $this->ticketResponse($request, $ticket, trans('dynamic-ui::tickets.api.created'), 201);
+
+        // Into the thread just opened (§2.15) — what a server-built create form's
+        // schema cannot name before the save.
+        if ($url = $portal->ticketUrl($ticket))
+        {
+            $response->setData([...$response->getData(true), 'redirect_to' => $url]);
+        }
+
+        return $response;
     }
 
     /**

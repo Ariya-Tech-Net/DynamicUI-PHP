@@ -14,14 +14,15 @@ use Illuminate\Validation\Rule;
  */
 final class TicketRules
 {
-    public static function open(): array
+    public static function open(?TicketPortal $portal = null): array
     {
         $types = array_keys(app(TicketRelatedResolver::class)->types());
+        $categories = $portal ? $portal->selectableCategories() : TicketOptions::categories();
 
         return [
             'subject'      => ['required', 'string', 'max:' . self::maxSubject()],
             'body'         => ['required', 'string', 'max:' . self::maxBody()],
-            'category'     => ['nullable', 'string', Rule::in(TicketOptions::categories())],
+            'category'     => ['nullable', 'string', Rule::in($categories)],
             'priority'     => ['nullable', 'string', Rule::in(TicketOptions::priorities())],
             'related_type' => ['nullable', 'string', Rule::in($types), 'required_with:related_id'],
             'related_id'   => ['nullable', 'string', 'max:64', 'required_with:related_type'],

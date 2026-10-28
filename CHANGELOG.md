@@ -11,6 +11,19 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.2] — 2026-10-29
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.2 (no code changed there; version alignment).
+
+### Added
+
+- **Per-portal categories** — a portal's `categories` limits what its users may pick
+  (validation and `meta`), e.g. a `warranty` category only the app itself opens.
+- The owner store response carries **`redirect_to`** (the portal's `ticket_link`), so a
+  server-built create form lands in the thread it just opened (§2.15).
+
+---
+
 ## [v1.23.1] — 2026-10-29
 
 Moving a host's own ticket module onto the package by swapping an import. Pairs with

@@ -39,7 +39,11 @@ abstract class TicketController
             'portal'     => ['key' => $portal->key, 'role' => $portal->role],
             'statuses'   => TicketOptions::describe(TicketOptions::KIND_STATUS),
             'priorities' => TicketOptions::describe(TicketOptions::KIND_PRIORITY),
-            'categories' => TicketOptions::describe(TicketOptions::KIND_CATEGORY),
+            // What THIS portal may pick (agents see every category).
+            'categories' => array_values(array_filter(
+                TicketOptions::describe(TicketOptions::KIND_CATEGORY),
+                fn (array $option) => $portal->isAgent() || in_array($option['value'], $portal->selectableCategories(), true),
+            )),
             'defaults'   => [
                 'priority' => TicketOptions::defaultPriority(),
                 'category' => TicketOptions::defaultCategory(),
