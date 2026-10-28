@@ -11,6 +11,19 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.3] — 2026-10-29
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.3 (no code changed there; version alignment).
+
+### Fixed
+
+- **A related-record error is reported under the field the client sent.** With a
+  `related_aliases` field (`purchase_request_id`), "not found / not yours" came back
+  under `related_id` — so a form whose select is `purchase_request_id` showed no error
+  at all. It now carries the alias's key.
+
+---
+
 ## [v1.23.2] — 2026-10-29
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.2 (no code changed there; version alignment).

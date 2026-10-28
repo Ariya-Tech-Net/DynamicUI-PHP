@@ -74,8 +74,16 @@ class OwnerTicketController extends TicketController
     {
         $portal = TicketPortal::fromRequest($request);
         $owner = $portal->user();
-        $this->applyRelatedAliases($request);
-        $data = $request->validate(TicketRules::open($portal));
+        $alias = $this->applyRelatedAliases($request);
+
+        try
+        {
+            $data = $request->validate(TicketRules::open($portal));
+        }
+        catch (ValidationException $e)
+        {
+            throw $this->onAlias($e, $alias);
+        }
 
         $related = null;
         if (! empty($data['related_type']))
@@ -86,7 +94,7 @@ class OwnerTicketController extends TicketController
             // confirm that someone else's record exists.
             if (! $related)
             {
-                throw ValidationException::withMessages(['related_id' => trans('dynamic-ui::tickets.api.related_not_found')]);
+                throw $this->onAlias(ValidationException::withMessages(['related_id' => trans('dynamic-ui::tickets.api.related_not_found')]), $alias);
             }
         }
 
@@ -137,11 +145,11 @@ class OwnerTicketController extends TicketController
      * `related_id` existed. Rewritten onto the generic pair BEFORE validation, so it
      * goes through exactly the same ownership check; an explicit `related_type` wins.
      */
-    private function applyRelatedAliases(Request $request): void
+    private function applyRelatedAliases(Request $request): ?string
     {
         if ($request->filled('related_type'))
         {
-            return;
+            return null;
         }
 
         foreach ((array) config('dynamic-ui.tickets.related_aliases', []) as $field => $type)
@@ -150,9 +158,31 @@ class OwnerTicketController extends TicketController
             {
                 $request->merge(['related_type' => $type, 'related_id' => (string) $request->input($field)]);
 
-                return;
+                return $field;
             }
         }
+
+        return null;
+    }
+
+    /**
+     * An error about the related record, reported under the field the client
+     * actually SENT. A form whose select is `purchase_request_id` shows errors
+     * under that key; one filed under `related_id` would never appear.
+     */
+    private function onAlias(ValidationException $e, ?string $alias): ValidationException
+    {
+        $errors = $e->errors();
+
+        if (! $alias || ! array_intersect(['related_id', 'related_type'], array_keys($errors)))
+        {
+            return $e;
+        }
+
+        $errors[$alias] = array_merge($errors['related_id'] ?? [], $errors['related_type'] ?? []);
+        unset($errors['related_id'], $errors['related_type']);
+
+        return ValidationException::withMessages($errors);
     }
 
     /** POST {prefix}/{ticket}/close — "this is sorted". Replying reopens it. */

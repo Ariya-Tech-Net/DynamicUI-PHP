@@ -327,7 +327,10 @@ class TicketApiTest extends TestCase
 
         $this->actingAs($sara, 'customers')
             ->postJson('/api/customer/tickets', ['subject' => 'x', 'body' => 'y', 'order_id' => $his->id])
-            ->assertStatus(422);
+            ->assertStatus(422)
+            // Under the field the client sent, not the internal pair.
+            ->assertJsonValidationErrors('order_id')
+            ->assertJsonMissingValidationErrors('related_id');
     }
 
     public function test_the_agent_inbox_is_a_dynamic_table_and_a_dynamic_page(): void
