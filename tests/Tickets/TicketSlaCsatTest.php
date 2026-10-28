@@ -22,6 +22,7 @@ class TicketSlaCsatTest extends TicketsTestCase
 
         $this->assertTrue($model->first_response_due_at->eq(now()->addHours(4)));
         $this->assertTrue($model->resolution_due_at->eq(now()->addHours(24)));
+        $this->assertSame($model->first_response_due_at->toJSON(), $ticket['reply_expected_by']);
 
         $agent = TestAgent::create(['name' => 'Lana']);
         $this->actingAs($agent, 'agents')->postJson("/api/admin/tickets/{$ticket['id']}/update", ['priority' => 'low'])->assertOk();
@@ -61,6 +62,8 @@ class TicketSlaCsatTest extends TicketsTestCase
         // Agents see it; the owner portal never receives `sla`.
         $agentView = $this->actingAs(TestAgent::create(['name' => 'Lana']), 'agents')->getJson("/api/admin/tickets/{$ticket['id']}")->json('ticket');
         $this->assertSame('breached', $agentView['sla']['state']);
+        $row = $this->actingAs(TestAgent::first(), 'agents')->getJson('/api/admin/tickets')->json('tickets.data.0');
+        $this->assertSame('breached', $row['sla']);
         $this->assertArrayNotHasKey('sla', $this->actingAs(TestCustomer::first(), 'customers')->getJson("/api/customer/tickets/{$ticket['id']}")->json('ticket'));
     }
 

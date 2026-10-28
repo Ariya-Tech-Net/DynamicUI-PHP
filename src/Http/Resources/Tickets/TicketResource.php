@@ -94,6 +94,11 @@ class TicketResource extends JsonResource
                 'can_delete'   => $agent,
                 'can_internal' => $agent,
             ],
+            // The one SLA fact an owner sees: when support promised a first reply
+            // ("we'll get back to you by …"), while that promise is still open.
+            'reply_expected_by' => TicketSla::enabled() && ! $this->first_responded_at && ! $this->resource->isClosed()
+                ? $this->first_response_due_at
+                : null,
             'last_message_at' => $this->last_message_at,
             'closed_at'       => $this->closed_at,
             'created_at'      => $this->created_at,

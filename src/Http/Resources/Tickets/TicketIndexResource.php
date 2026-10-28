@@ -43,6 +43,7 @@ class TicketIndexResource extends JsonResource
             'priority_label'   => TicketOptions::priorityLabel($this->priority),
             'status_label'     => TicketOptions::statusLabel($this->status),
             'assignee_name'    => TicketParticipant::name($this->relationLoaded('assignee') ? $this->assignee : null),
+            'sla'              => TicketSla::enabled() ? TicketSla::state($this->resource) : null,
             'sla_label'        => TicketSla::enabled() ? TicketSla::label(TicketSla::state($this->resource)) : null,
             'csat_rating'      => $this->csat_rating,
             'awaiting'         => $this->last_reply_side === Ticket::SIDE_OWNER && ! $this->resource->isClosed(),

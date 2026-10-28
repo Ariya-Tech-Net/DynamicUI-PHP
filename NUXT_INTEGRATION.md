@@ -3958,7 +3958,7 @@ resolution window. Agent portals receive:
          "first_responded_at": "…", "resolved_at": "…" }
 ```
 
-Owner portals never receive `sla`. The inbox table gains an `SLA` badge column.
+Owner portals never receive `sla` — only `reply_expected_by` (the first-reply deadline, while unanswered). The inbox table gains an `SLA` badge column; rows carry `sla` (state) and `sla_label`.
 `dynamic-ui:tickets-sla` (scheduled every 15 minutes) fires `TicketSlaBreached`
 (`kind`: `response` | `resolution`) once per breach — the host alerts its agents.
 

@@ -11,6 +11,18 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.6] — 2026-10-29
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.6 (no code changed there; version alignment).
+
+### Added
+
+- **`reply_expected_by`** on the owner's ticket (SLA on, not yet answered, not closed) —
+  the first-reply promise an owner sees, as ariya-tech's client area showed it.
+- Inbox rows carry the raw **`sla`** state beside `sla_label`.
+
+---
+
 ## [v1.23.5] — 2026-10-29
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.5 (no code changed there; version alignment).
