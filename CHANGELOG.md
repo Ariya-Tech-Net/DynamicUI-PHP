@@ -11,6 +11,18 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.5] — 2026-10-29
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.5 (no code changed there; version alignment).
+
+### Added
+
+- **Turkish** (`tr`) strings for tickets and voice — ariya-tech runs in Turkish, and
+  without them its inbox showed raw `dynamic-ui::tickets.*` keys.
+- `dynamic-ui::tickets.new` ("New ticket") in every language, for hosts' create buttons.
+
+---
+
 ## [v1.23.4] — 2026-10-29
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.4 (no code changed there; version alignment).

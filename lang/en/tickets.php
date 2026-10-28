@@ -2,6 +2,7 @@
 
 return [
     'title' => 'Support tickets',
+    'new'   => 'New ticket',
 
     'statuses' => [
         'open'        => 'Open',
