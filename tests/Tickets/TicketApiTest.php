@@ -363,6 +363,27 @@ class TicketApiTest extends TestCase
         $this->assertSame(['ku'], $meta['voice']['serverLanguages']);
     }
 
+    /** Hosts in strict mode throw on a missing attribute; naming a participant must not. */
+    public function test_participants_are_named_under_strict_attribute_mode(): void
+    {
+        \Illuminate\Database\Eloquent\Model::preventAccessingMissingAttributes();
+
+        try
+        {
+            $customer = $this->customer('Sara');
+            $ticket = $this->open(TestCustomer::query()->select(['id', 'name'])->findOrFail($customer->id));
+
+            $this->actingAs($this->agent(), 'agents')
+                ->postJson("/api/admin/tickets/{$ticket['id']}/reply", ['body' => 'Hi'])
+                ->assertOk()
+                ->assertJsonPath('ticket.owner.name', 'Sara');
+        }
+        finally
+        {
+            \Illuminate\Database\Eloquent\Model::preventAccessingMissingAttributes(false);
+        }
+    }
+
     public function test_a_non_uuid_ticket_id_is_a_404_not_a_500(): void
     {
         $this->actingAs($this->customer(), 'customers')->getJson('/api/customer/tickets/1')->assertNotFound();

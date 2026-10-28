@@ -34,9 +34,9 @@ final class TicketParticipant
             }
         }
 
-        $full = trim(implode(' ', array_filter([$model->getAttribute('first_name'), $model->getAttribute('last_name')])));
+        $full = trim(implode(' ', array_filter([self::attribute($model, 'first_name'), self::attribute($model, 'last_name')])));
 
-        foreach ([$model->getAttribute('name'), $full, $model->getAttribute('email')] as $candidate)
+        foreach ([self::attribute($model, 'name'), $full, self::attribute($model, 'email')] as $candidate)
         {
             if (is_string($candidate) && trim($candidate) !== '')
             {
@@ -50,9 +50,26 @@ final class TicketParticipant
     /** An avatar URL when the model exposes one (`avatar_url`, e.g. via HasAvatar). */
     public static function avatar(?Model $model): ?string
     {
-        $url = $model?->getAttribute('avatar_url');
+        $url = $model ? self::attribute($model, 'avatar_url') : null;
 
         return is_string($url) && $url !== '' ? $url : null;
+    }
+
+    /**
+     * An attribute the model may not have, read without tripping strict mode.
+     *
+     * These are GUESSES at a host's column names (`first_name`, `avatar_url`), and a
+     * host running `Model::preventAccessingMissingAttributes()` throws on every guess
+     * that misses — which took down the whole ticket response for a model with no
+     * `first_name`. Only a stored column, or an accessor of that name, is read.
+     */
+    private static function attribute(Model $model, string $key): mixed
+    {
+        $readable = array_key_exists($key, $model->getAttributes())
+            || $model->hasGetMutator($key)
+            || $model->hasAttributeGetMutator($key);
+
+        return $readable ? $model->getAttribute($key) : null;
     }
 
     /**

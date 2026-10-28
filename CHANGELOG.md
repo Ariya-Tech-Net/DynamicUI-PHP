@@ -11,6 +11,20 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.22.1] — 2026-10-28
+
+Pairs with `@ariyatech/dynamic-ui` 1.22.1 (no code changed there; version alignment).
+
+### Fixed
+
+- **Ticket responses no longer fail on a host in Eloquent strict mode.** Naming a
+  participant guessed at `first_name` / `last_name` / `email` / `avatar_url`, and with
+  `Model::preventAccessingMissingAttributes()` on, every miss threw — so a reply from an
+  `Admin` with no `first_name` returned a 500. Only stored columns and accessors are read
+  now (`TicketParticipant::attribute()`). Found wiring tickets into online-clinic.
+
+---
+
 ## [v1.22.0] — 2026-10-28
 
 Support tickets and voice input. Pairs with `@ariyatech/dynamic-ui` 1.22.0.
