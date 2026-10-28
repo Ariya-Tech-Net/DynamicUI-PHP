@@ -39,6 +39,7 @@ final class TicketPortal
         public readonly ?string $ticketLink,
         public readonly array   $ownerLinks,
         public readonly ?array  $categories = null,
+        public readonly ?string $ownerSearch = null,
     ) {
     }
 
@@ -69,6 +70,9 @@ final class TicketPortal
             // The categories this portal may PICK — e.g. a `warranty` category only
             // the app itself opens. Null → all of `tickets.categories`.
             categories: isset($config['categories']) ? array_values((array) $config['categories']) : null,
+            // Agent portals: a route NAME or URL answering `?keyword=` with
+            // `{data: [{value, text}]}` — makes the requester column a filter.
+            ownerSearch: $config['owner_search'] ?? null,
         );
     }
 
@@ -165,6 +169,17 @@ final class TicketPortal
     public function route(string $name, mixed $parameters = []): string
     {
         return route($this->routeName . $name, $parameters);
+    }
+
+    /** The requester filter's search endpoint, resolved lazily (config cannot call route()). */
+    public function ownerSearchUrl(): ?string
+    {
+        if (! is_string($this->ownerSearch) || $this->ownerSearch === '')
+        {
+            return null;
+        }
+
+        return \Illuminate\Support\Facades\Route::has($this->ownerSearch) ? route($this->ownerSearch) : $this->ownerSearch;
     }
 
     /** @return string[] categories selectable on this portal (a subset of the configured ones) */

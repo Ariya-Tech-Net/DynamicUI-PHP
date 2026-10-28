@@ -11,6 +11,19 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.4] — 2026-10-29
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.4 (no code changed there; version alignment).
+
+### Added
+
+- **Requester filter on the agent inbox** — a portal's `owner_search` (route name or
+  URL answering `?keyword=` with `{data: [{value, text}]}`) turns the requester column
+  into a `ticketable_id` select filter, as ariya-tech's own table had. The host supplies
+  the search, since only it knows its people's name columns.
+
+---
+
 ## [v1.23.3] — 2026-10-29
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.3 (no code changed there; version alignment).

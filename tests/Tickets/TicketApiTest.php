@@ -352,6 +352,22 @@ class TicketApiTest extends TestCase
         $this->assertSame('table', $resolved['type']);
     }
 
+    public function test_an_owner_search_endpoint_makes_the_requester_a_filter(): void
+    {
+        config(['dynamic-ui.tickets.portals.admin.owner_search' => '/api/admin/owners']);
+        $sara = $this->customer('Sara');
+        $this->open($sara);
+        $this->open($this->customer('Omar'));
+
+        $column = collect(\AriyaTech\DynamicUI\Models\Ticket\Ticket::table('admin')->toArray()['columns'])->firstWhere('search_key', 'ticketable_id');
+        $this->assertNotNull($column);
+        $this->assertSame('owner_name', $column['display_key']);
+
+        $filters = json_encode([['column' => 'ticketable_id', 'method' => 'equals', 'value' => (string) $sara->id]]);
+        $rows = $this->actingAs($this->agent(), 'agents')->getJson('/api/admin/tickets?' . http_build_query(['filters' => $filters]))->assertOk()->json('tickets.data');
+        $this->assertCount(1, $rows);
+    }
+
     public function test_meta_describes_the_portal_vocabulary(): void
     {
         $meta = $this->actingAs($this->customer(), 'customers')->getJson('/api/customer/tickets/meta')->assertOk()->json('meta');

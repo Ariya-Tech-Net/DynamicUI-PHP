@@ -41,8 +41,7 @@ final class TicketTable
         $table = DynamicTable::make()->quickSearch()
             ->add($reference)
             ->add($subject)
-            ->add(TableColumn::text('owner', trans('dynamic-ui::tickets.table.owner'))
-                ->displayKey('owner_name')->notSearchable()->notSortable()->hasAction())
+            ->add(self::ownerColumn($portal))
             ->add(TableColumn::text('ticketable_type', trans('dynamic-ui::tickets.table.owner_type'))
                 ->displayKey('owner_type_label')->notSearchable()->notSortable())
             ->add(TableColumn::select('category', AllowedValuesSelectInput::static(TicketOptions::selectOptions(TicketOptions::KIND_CATEGORY)), trans('dynamic-ui::tickets.table.category'))
@@ -79,6 +78,21 @@ final class TicketTable
         }
 
         return $table;
+    }
+
+    /**
+     * The requester: a link to their page, and — when the portal names an
+     * `owner_search` endpoint — a filter on who raised it (`ticketable_id`).
+     */
+    private static function ownerColumn(?TicketPortal $portal): TableColumn
+    {
+        $url = $portal?->ownerSearchUrl();
+
+        $column = $url
+            ? TableColumn::select('ticketable_id', AllowedValuesSelectInput::table($url), trans('dynamic-ui::tickets.table.owner'))->notSortable()
+            : TableColumn::text('owner', trans('dynamic-ui::tickets.table.owner'))->notSearchable()->notSortable();
+
+        return $column->displayKey('owner_name')->hasAction();
     }
 
     private static function ownerTable(TicketPortal $portal, TableColumn $reference, TableColumn $subject): DynamicTable
