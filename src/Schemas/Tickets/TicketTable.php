@@ -10,7 +10,9 @@ use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
 use AriyaTech\DynamicUI\Support\Tickets\TicketSla;
 
 /**
- * The agent inbox (§3) — every ticket, newest activity first.
+ * A portal's ticket table (§3): the agent inbox — every ticket, newest activity
+ * first — or, on an OWNER portal, the owner's own tickets (no requester, assignee,
+ * SLA or inline edits; the owner index answers the same §4 filter request).
  *
  * Priority and status are editable IN the table: triaging a queue means changing
  * exactly those two, and opening each ticket to do it is the whole cost. The
@@ -29,6 +31,11 @@ final class TicketTable
         {
             $subject->link($portal->ticketLink);
             $reference->link($portal->ticketLink);
+        }
+
+        if ($portal && $portal->isOwner())
+        {
+            return self::ownerTable($portal, $reference, $subject);
         }
 
         $table = DynamicTable::make()->quickSearch()
@@ -72,5 +79,26 @@ final class TicketTable
         }
 
         return $table;
+    }
+
+    private static function ownerTable(TicketPortal $portal, TableColumn $reference, TableColumn $subject): DynamicTable
+    {
+        $table = DynamicTable::make()->quickSearch()
+            ->add($reference)
+            ->add($subject)
+            ->add(TableColumn::select('category', AllowedValuesSelectInput::static(TicketOptions::selectOptions(TicketOptions::KIND_CATEGORY)), trans('dynamic-ui::tickets.table.category'))
+                ->displayKey('category_label')->notSortable())
+            ->add(TableColumn::select('priority', AllowedValuesSelectInput::static(TicketOptions::selectOptions(TicketOptions::KIND_PRIORITY)), trans('dynamic-ui::tickets.table.priority'))
+                ->displayKey('priority_label')->notSortable()->badgeColors(TicketOptions::priorityLabelColors()))
+            ->add(TableColumn::select('status', AllowedValuesSelectInput::static(TicketOptions::selectOptions(TicketOptions::KIND_STATUS)), trans('dynamic-ui::tickets.table.status'))
+                ->displayKey('status_label')->notSortable()->badgeColors(TicketOptions::statusLabelColors()))
+            ->add(TableColumn::date('last_message_at', trans('dynamic-ui::tickets.table.last_activity')));
+
+        if ($portal->ticketLink)
+        {
+            $table->add(TableColumn::actions('actions', trans('dynamic-ui::tickets.table.actions')));
+        }
+
+        return $table->defaultSort('last_message_at', 'desc');
     }
 }

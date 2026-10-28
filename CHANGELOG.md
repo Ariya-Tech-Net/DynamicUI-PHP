@@ -11,6 +11,24 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.1] — 2026-10-29
+
+Moving a host's own ticket module onto the package by swapping an import. Pairs with
+`@ariyatech/dynamic-ui` 1.23.1 (no code changed there; version alignment).
+
+### Added
+
+- The API the ariya-tech apps' own `Ticket` models had: `status_label` /
+  `priority_label` / `category_label` / `owner_type_label` accessors,
+  `Ticket::statusLabel()` & co., `statusLabelColors()` / `priorityLabelColors()`,
+  `statusOptions()` / `priorityOptions()`, and `PRIORITY_*` constants.
+- **Owner tables**: `Ticket::table('<owner portal>')` builds the owner's own list (no
+  requester, assignee, SLA or inline edits; a thread link, never delete), and the owner
+  index answers the §4 filter request with table rows — for customer portals that show
+  tickets as a dynamic page.
+
+---
+
 ## [v1.23.0] — 2026-10-29
 
 Ticket service levels, satisfaction ratings and a legacy-ticket importer. Pairs with

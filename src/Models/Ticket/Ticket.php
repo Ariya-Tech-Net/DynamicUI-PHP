@@ -6,6 +6,7 @@ use AriyaTech\DynamicUI\Http\Resources\Tickets\TicketIndexResource;
 use AriyaTech\DynamicUI\Models\SearchableModel;
 use AriyaTech\DynamicUI\Models\Table\DynamicTable;
 use AriyaTech\DynamicUI\Schemas\Tickets\TicketTable;
+use AriyaTech\DynamicUI\Support\Tickets\TicketOptions;
 use AriyaTech\DynamicUI\Support\Tickets\TicketParticipant;
 use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
 use Illuminate\Database\Eloquent\Builder;
@@ -45,6 +46,12 @@ class Ticket extends SearchableModel
         self::STATUS_RESOLVED,
         self::STATUS_CLOSED,
     ];
+
+    // ---- Default priorities (configurable — these are the shipped values) ---
+    public const PRIORITY_LOW    = 'low';
+    public const PRIORITY_NORMAL = 'normal';
+    public const PRIORITY_HIGH   = 'high';
+    public const PRIORITY_URGENT = 'urgent';
 
     /** No longer actively awaiting support — an owner reply reopens these. */
     public const CLOSED_STATUSES = [self::STATUS_RESOLVED, self::STATUS_CLOSED];
@@ -224,13 +231,74 @@ class Ticket extends SearchableModel
         return TicketParticipant::kind($this->ticketable_type);
     }
 
+    // ---- Labels -------------------------------------------------------------
+    // The API the ariya-tech apps' own Ticket models had, so code that read
+    // `$ticket->status_label` or `Ticket::statusLabelColors()` keeps working after
+    // moving onto the package. All of it delegates to TicketOptions.
+
+    public function getStatusLabelAttribute(): ?string
+    {
+        return TicketOptions::statusLabel($this->status);
+    }
+
+    public function getPriorityLabelAttribute(): ?string
+    {
+        return TicketOptions::priorityLabel($this->priority);
+    }
+
+    public function getCategoryLabelAttribute(): ?string
+    {
+        return TicketOptions::categoryLabel($this->category);
+    }
+
+    public function getOwnerTypeLabelAttribute(): ?string
+    {
+        return TicketParticipant::kindLabel($this->ticketable_type);
+    }
+
+    public static function statusLabel(?string $value): ?string
+    {
+        return TicketOptions::statusLabel($value);
+    }
+
+    public static function priorityLabel(?string $value): ?string
+    {
+        return TicketOptions::priorityLabel($value);
+    }
+
+    public static function categoryLabel(?string $value): ?string
+    {
+        return TicketOptions::categoryLabel($value);
+    }
+
+    public static function statusLabelColors(): array
+    {
+        return TicketOptions::statusLabelColors();
+    }
+
+    public static function priorityLabelColors(): array
+    {
+        return TicketOptions::priorityLabelColors();
+    }
+
+    public static function statusOptions(?string $selected = null): array
+    {
+        return TicketOptions::selectOptions(TicketOptions::KIND_STATUS, $selected);
+    }
+
+    public static function priorityOptions(?string $selected = null): array
+    {
+        return TicketOptions::selectOptions(TicketOptions::KIND_PRIORITY, $selected);
+    }
+
     // ---- Admin index table --------------------------------------------------
 
     /**
-     * The agent inbox table, for the configured agent portal.
+     * The ticket table for a portal — the agent inbox, or an owner's own list.
      *
      * `$guard` is the {@see SearchableModel} signature; a portal KEY is accepted
-     * there, so a host running two agent portals can ask for either one's table.
+     * there (`Ticket::table('customer')`), and anything else means the default
+     * agent portal.
      */
     public static function table(string $guard = 'admin'): DynamicTable
     {

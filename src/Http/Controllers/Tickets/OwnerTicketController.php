@@ -3,7 +3,10 @@
 namespace AriyaTech\DynamicUI\Http\Controllers\Tickets;
 
 use AriyaTech\DynamicUI\Contracts\TicketRelatedResolver;
+use AriyaTech\DynamicUI\Http\Resources\Tickets\TicketIndexResource;
 use AriyaTech\DynamicUI\Http\Resources\Tickets\TicketResource;
+use AriyaTech\DynamicUI\Models\Table\TableFilter;
+use AriyaTech\DynamicUI\Schemas\Tickets\TicketTable;
 use AriyaTech\DynamicUI\Models\Ticket\Ticket;
 use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
 use AriyaTech\DynamicUI\Support\Tickets\TicketRules;
@@ -21,15 +24,46 @@ class OwnerTicketController extends TicketController
         return $this->tickets->findForOwner(TicketPortal::fromRequest($request)->user(), $id);
     }
 
-    /** GET {prefix} — my tickets, newest activity first. `?status=active|open|…` */
+    /**
+     * GET {prefix} — my tickets, newest activity first. `?status=active|open|…`
+     *
+     * Also answers the §4 table filter request (`filters` / `sort_column`), with
+     * table rows, for a host that shows an owner's tickets as a dynamic table
+     * (`Ticket::table('customer')`) rather than `<TicketList>`.
+     */
     public function index(Request $request): JsonResponse
     {
         $portal = TicketPortal::fromRequest($request);
         $owner = $portal->user();
+
+        if ($request->has('filters') || $request->has('sort_column'))
+        {
+            return $this->tableIndex($request, $portal, $owner);
+        }
+
         $page = $this->tickets->ownerIndex($owner, $request->validate(TicketRules::ownerIndex()));
 
         $page->setCollection($page->getCollection()->map(
             fn (Ticket $ticket) => TicketResource::for($ticket, $portal, $owner)->toArray($request),
+        ));
+
+        return response()->json(['tickets' => $page]);
+    }
+
+    private function tableIndex(Request $request, TicketPortal $portal, \Illuminate\Database\Eloquent\Model $owner): JsonResponse
+    {
+        $filter = TableFilter::for(TicketTable::build($portal));
+
+        $raw = $request->input('filters');
+        if (is_string($raw))
+        {
+            $request->merge(['filters' => json_decode($raw, true) ?: []]);
+        }
+
+        $page = $filter->apply($this->tickets->ownerQuery($owner), $request->validate($filter->validationRules((array) $request->input('filters', []))));
+
+        $page->setCollection($page->getCollection()->map(
+            fn (Ticket $ticket) => (new TicketIndexResource($ticket))->toArray($request),
         ));
 
         return response()->json(['tickets' => $page]);

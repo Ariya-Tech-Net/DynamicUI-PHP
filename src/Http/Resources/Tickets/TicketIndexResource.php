@@ -50,7 +50,8 @@ class TicketIndexResource extends JsonResource
             'created_at'       => $this->created_at,
             'actions'          => array_values(array_filter([
                 $ticketUrl ? ColumnAction::linkAction($ticketUrl, LucideIcons::Eye) : null,
-                $portal ? (new ColumnAction(
+                // Delete is support's — never on an owner's own list.
+                $portal?->isAgent() ? (new ColumnAction(
                     link: $portal->route('destroy', ['ticket' => $this->id]),
                     emitName: ColumnAction::deleteButtonClickedEventName,
                     iconName: LucideIcons::Trash2,
