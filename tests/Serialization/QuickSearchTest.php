@@ -72,6 +72,27 @@ class QuickSearchTest extends TestCase
         $this->assertTrue($this->table()->quickSearch()->toArray()['quickSearch']);
     }
 
+    /**
+     * MySQL compares a JSON column (`*_translations`) as binary and PostgreSQL's LIKE
+     * is case-sensitive outright — `case_sensitive_like` makes SQLite behave the same,
+     * so this fails on a bare LIKE. Both the quick search and a column's
+     * contains / starts-with / ends-with filter must still match regardless of case.
+     */
+    #[Test]
+    public function matching_ignores_case_even_where_like_does_not(): void
+    {
+        \Illuminate\Support\Facades\DB::statement('PRAGMA case_sensitive_like = ON');
+
+        $this->assertSame(['Alice Stone', 'Carol'], $this->names($this->table()->quickSearch(), ['search' => 'ALICE']));
+        $this->assertSame(['Bob Marsh'], $this->names($this->table()->quickSearch(), ['search' => 'bOb mArSh']));
+
+        $contains = [['column' => 'name', 'method' => 'contains', 'value' => 'STONE']];
+        $this->assertSame(['Alice Stone'], $this->names($this->table(), ['filters' => $contains]));
+
+        $starts = [['column' => 'name', 'method' => 'starts_with', 'value' => 'car']];
+        $this->assertSame(['Carol'], $this->names($this->table(), ['filters' => $starts]));
+    }
+
     #[Test]
     public function it_ors_the_term_across_the_searchable_text_columns(): void
     {

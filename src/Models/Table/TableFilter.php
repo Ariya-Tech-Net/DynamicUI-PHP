@@ -202,6 +202,13 @@ class TableFilter {
                 $searchValue = "%{$searchValue}%";
             }
 
+            // Text matching is case-INSENSITIVE on every database — see lowered().
+            if (strtoupper($operator) === 'LIKE')
+            {
+                $query->whereRaw(self::lowered($query, $column) . ' LIKE ?', [mb_strtolower($searchValue)]);
+                continue;
+            }
+
             $query->where($column, $operator, $searchValue);
         }
 
@@ -218,14 +225,12 @@ class TableFilter {
 
         if ($search !== '' && $searchColumns)
         {
-            $term = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_substr($search, 0, 100)) . '%';
+            $term = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(mb_substr($search, 0, 100))) . '%';
             $query->where(function (Builder $group) use ($searchColumns, $term)
             {
-                $grammar = $group->getQuery()->getGrammar();
                 foreach ($searchColumns as $column)
                 {
-                    // wrap(): the column name is quoted by the grammar, never pasted.
-                    $group->orWhereRaw($grammar->wrap($column) . " LIKE ? ESCAPE '!'", [$term]);
+                    $group->orWhereRaw(self::lowered($group, $column) . " LIKE ? ESCAPE '!'", [$term]);
                 }
             });
         }
@@ -240,6 +245,26 @@ class TableFilter {
         return $paginate
             ? $query->paginate($perPage, pageName: 'current_page')
             : $query->get();
+    }
+
+    /**
+     * The column, lower-cased, for a case-insensitive LIKE against a lower-cased term.
+     *
+     * A bare LIKE is NOT case-insensitive everywhere: MySQL compares a JSON column
+     * (every `*_translations` field) as binary, so "hello" missed "Hello World", and
+     * PostgreSQL's LIKE is case-sensitive outright. Lowering both sides answers the
+     * same on all of them. PostgreSQL has no lower(json), hence the ::text cast;
+     * MySQL and SQLite take the column as it is. The name is quoted by the grammar,
+     * never pasted.
+     */
+    private static function lowered(Builder|\Illuminate\Database\Query\Builder $query, string $column): string
+    {
+        $base = $query instanceof Builder ? $query->getQuery() : $query;
+        $wrapped = $base->getGrammar()->wrap($column);
+
+        return $base->getConnection()->getDriverName() === 'pgsql'
+            ? "LOWER(CAST({$wrapped} AS TEXT))"
+            : "LOWER({$wrapped})";
     }
 
     /**

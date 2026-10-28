@@ -11,6 +11,20 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.7] — 2026-10-29
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.7.
+
+### Fixed
+
+- **Quick search and the text filters ignore case on every database.** A bare `LIKE`
+  is case-sensitive on MySQL JSON columns (every `*_translations` field compares as
+  binary) and on PostgreSQL, so "hello" missed "Hello World". Both sides are now
+  lower-cased (`LOWER(col)`, `LOWER(CAST(col AS TEXT))` on PostgreSQL); applies to the
+  quick search and to `contains` / `starts_with` / `ends_with` column filters.
+
+---
+
 ## [v1.23.6] — 2026-10-29
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.6 (no code changed there; version alignment).
