@@ -54,6 +54,15 @@ final class TicketRules
         ];
     }
 
+    /** The owner's rating of a resolved ticket (`tickets.csat`). */
+    public static function rate(): array
+    {
+        return [
+            'rating'  => ['required', 'integer', 'min:1', 'max:5'],
+            'comment' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
     /** One table cell: `{id, column, value}`. Only triage columns are editable. */
     public const INLINE_COLUMNS = ['status', 'priority'];
 

@@ -8,6 +8,7 @@ use AriyaTech\DynamicUI\Models\Ticket\TicketMessage;
 use AriyaTech\DynamicUI\Support\Tickets\TicketOptions;
 use AriyaTech\DynamicUI\Support\Tickets\TicketParticipant;
 use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
+use AriyaTech\DynamicUI\Support\Tickets\TicketSla;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -79,6 +80,13 @@ class TicketResource extends JsonResource
                     ->values()
                     ->map(fn (TicketMessage $m) => (new TicketMessageResource($m))->viewer($this->viewer)->toArray($request)),
             ),
+            // `tickets.csat`: the owner's rating. Shown to both sides; only the owner rates.
+            'csat'           => config('dynamic-ui.tickets.csat.enabled', false) ? [
+                'rating'    => $this->csat_rating,
+                'comment'   => $this->csat_comment,
+                'rated_at'  => $this->csat_at,
+                'can_rate'  => ! $agent && $this->resource->isClosed(),
+            ] : null,
             'permissions'    => [
                 'can_reply'    => true,
                 'can_close'    => ! $agent && ! $this->resource->isClosed(),
@@ -95,6 +103,8 @@ class TicketResource extends JsonResource
         {
             // The ticket's ORIGIN portal (column), not $this->portal (the viewer's).
             $data['portal'] = $this->resource->portal;
+            // Service levels are support's own business — agents only.
+            $data['sla'] = TicketSla::describe($this->resource);
             $data['assignee'] = $this->assignee_id ? [
                 ...(TicketParticipant::describe($this->relationLoaded('assignee') ? $this->assignee : null, $this->assignee_type, $this->assignee_id) ?? []),
                 'is_me' => $this->resource->isAssignedTo($this->viewer),

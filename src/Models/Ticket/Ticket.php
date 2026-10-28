@@ -71,6 +71,15 @@ class Ticket extends SearchableModel
         'last_reply_side',
         'closed_at',
         'meta',
+        'first_response_due_at',
+        'resolution_due_at',
+        'first_responded_at',
+        'resolved_at',
+        'sla_alerted',
+        'csat_rating',
+        'csat_comment',
+        'csat_at',
+        'csat_requested_at',
     ];
 
     protected function casts(): array
@@ -79,6 +88,15 @@ class Ticket extends SearchableModel
             'last_message_at' => 'datetime',
             'closed_at'       => 'datetime',
             'meta'            => 'array',
+            // SLA / CSAT (§16.8) — empty unless `tickets.sla` / `tickets.csat` are on.
+            'first_response_due_at' => 'datetime',
+            'resolution_due_at'     => 'datetime',
+            'first_responded_at'    => 'datetime',
+            'resolved_at'           => 'datetime',
+            'sla_alerted'           => 'array',
+            'csat_rating'           => 'integer',
+            'csat_at'               => 'datetime',
+            'csat_requested_at'     => 'datetime',
         ];
     }
 

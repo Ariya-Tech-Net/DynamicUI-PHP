@@ -7,6 +7,7 @@ use AriyaTech\DynamicUI\Models\Table\DynamicTable;
 use AriyaTech\DynamicUI\Models\Table\TableColumn;
 use AriyaTech\DynamicUI\Support\Tickets\TicketOptions;
 use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
+use AriyaTech\DynamicUI\Support\Tickets\TicketSla;
 
 /**
  * The agent inbox (§3) — every ticket, newest activity first.
@@ -47,8 +48,22 @@ final class TicketTable
                 ->badgeColors(TicketOptions::statusLabelColors()))
             ->add(TableColumn::text('assignee', trans('dynamic-ui::tickets.table.assignee'))
                 ->displayKey('assignee_name')->notSearchable()->notSortable())
-            ->add(TableColumn::date('last_message_at', trans('dynamic-ui::tickets.table.last_activity')))
-            ->add(TableColumn::actions('actions', trans('dynamic-ui::tickets.table.actions')))
+            ->add(TableColumn::date('last_message_at', trans('dynamic-ui::tickets.table.last_activity')));
+
+        // Computed per row from the deadlines, so neither searchable nor sortable.
+        if (TicketSla::enabled())
+        {
+            $table->add(TableColumn::text('sla', trans('dynamic-ui::tickets.table.sla'))
+                ->displayKey('sla_label')->notSearchable()->notSortable()
+                ->badgeColors(TicketSla::labelColors()));
+        }
+
+        if (config('dynamic-ui.tickets.csat.enabled', false))
+        {
+            $table->add(TableColumn::rating('csat_rating', trans('dynamic-ui::tickets.table.rating')));
+        }
+
+        $table->add(TableColumn::actions('actions', trans('dynamic-ui::tickets.table.actions')))
             ->defaultSort('last_message_at', 'desc');
 
         if ($portal)

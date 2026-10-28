@@ -287,6 +287,37 @@ return [
             'layout' => env('DYNAMIC_UI_TICKETS_LAYOUT', 'admin'),
         ],
 
+        // Service levels per priority, in calendar hours from opening: the team's
+        // first public reply, and the resolution. Off by default. When on, the
+        // inbox shows each ticket's state, and `dynamic-ui:tickets-sla` (scheduled
+        // every 15 min) fires TicketSlaBreached once per breach — listen to alert
+        // your agents.
+        'sla' => [
+            'enabled' => env('DYNAMIC_UI_TICKETS_SLA', false),
+            'targets' => [
+                'urgent' => ['response' => 1, 'resolution' => 8],
+                'high'   => ['response' => 4, 'resolution' => 24],
+                'normal' => ['response' => 24, 'resolution' => 72],
+                'low'    => ['response' => 48, 'resolution' => 168],
+            ],
+            // "Due soon": this share of the window or less is left.
+            'warning_ratio' => 0.25,
+        ],
+
+        // Satisfaction: on the first resolution TicketRatingRequested fires (ask the
+        // owner however you reach them) and the owner portal accepts
+        // POST {ticket}/rating {rating: 1–5, comment?}.
+        'csat' => [
+            'enabled' => env('DYNAMIC_UI_TICKETS_CSAT', false),
+        ],
+
+        // A host's own pre-package `tickets` / `ticket_messages`, for
+        // `php artisan dynamic-ui:tickets-import` (see ImportLegacyTickets):
+        //   'agent_model'     => Admin::class,
+        //   'assignee_column' => 'assigned_admin_id',
+        //   'related'         => ['order_id' => Order::class],
+        'legacy' => [],
+
         'per_page'         => 15,
         'max_subject'      => 150,
         'max_body'         => 5000,

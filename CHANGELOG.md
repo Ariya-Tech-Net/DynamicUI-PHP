@@ -11,6 +11,29 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.0] — 2026-10-29
+
+Ticket service levels, satisfaction ratings and a legacy-ticket importer. Pairs with
+`@ariyatech/dynamic-ui` 1.23.0. Contract: NUXT_INTEGRATION.md §16.8, §16.9.
+
+### Added
+
+- **SLA** (`tickets.sla`, opt-in) — response / resolution targets per priority;
+  deadlines kept by TicketService on open, re-prioritisation before the first reply,
+  the first public agent reply, resolution and reopen (`TicketSla`). Agents get an
+  `sla` block and an inbox badge column; `dynamic-ui:tickets-sla` (scheduled every
+  15 min) fires `TicketSlaBreached` once per breach. Ported from ariya-tech's own
+  TicketLifecycle so it can move onto the package without losing it.
+- **CSAT** (`tickets.csat`, opt-in) — `TicketRatingRequested` on the first resolution,
+  `POST {owner prefix}/{ticket}/rating`, `TicketRated`, a `csat` block and a rating
+  column.
+- **`dynamic-ui:tickets-import`** — copies a host's legacy `tickets` /
+  `ticket_messages` (configured by `tickets.legacy`) into the package tables, ids kept,
+  re-runnable, `--drop` only after verification. Replaces the per-app move commands.
+- Migration adding the SLA / CSAT columns to `dynamic_ui_tickets`.
+
+---
+
 ## [v1.22.1] — 2026-10-28
 
 Pairs with `@ariyatech/dynamic-ui` 1.22.1 (no code changed there; version alignment).

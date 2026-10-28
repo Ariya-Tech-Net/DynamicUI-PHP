@@ -3,6 +3,9 @@
 namespace AriyaTech\DynamicUI;
 
 use AriyaTech\DynamicUI\Console\Commands\BackupDatabaseToTelegram;
+use AriyaTech\DynamicUI\Console\Commands\CheckTicketSla;
+use AriyaTech\DynamicUI\Console\Commands\ImportLegacyTickets;
+use AriyaTech\DynamicUI\Support\Tickets\TicketSla;
 use AriyaTech\DynamicUI\Contracts\LanguageResolver;
 use AriyaTech\DynamicUI\Contracts\PageResolver;
 use AriyaTech\DynamicUI\Contracts\SpeechTranscriber;
@@ -107,9 +110,12 @@ class DynamicUIServiceProvider extends ServiceProvider
         {
             $this->commands([
                 BackupDatabaseToTelegram::class,
+                CheckTicketSla::class,
+                ImportLegacyTickets::class,
             ]);
 
             $this->scheduleBackup();
+            $this->scheduleTicketSla();
         }
     }
 
@@ -256,6 +262,26 @@ class DynamicUIServiceProvider extends ServiceProvider
         Route::middleware([...(array) config('dynamic-ui.voice.middleware', ['api', 'auth']), ...TicketRoutes::throttle()])
             ->post($route, VoiceTranscriptionController::class)
             ->name('dynamic-ui.voice.transcribe');
+    }
+
+    /**
+     * Every 15 minutes, announce SLA breaches (TicketSlaBreached) — only when
+     * tickets AND their SLA are on. Read inside booted() like the backup schedule.
+     */
+    private function scheduleTicketSla(): void
+    {
+        $this->app->booted(function (): void
+        {
+            if (! config('dynamic-ui.tickets.enabled', false) || ! TicketSla::enabled())
+            {
+                return;
+            }
+
+            $this->app->make(Schedule::class)
+                ->command('dynamic-ui:tickets-sla')
+                ->everyFifteenMinutes()
+                ->withoutOverlapping();
+        });
     }
 
     /**

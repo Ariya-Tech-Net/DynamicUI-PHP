@@ -50,6 +50,13 @@ return [
         'store'   => 'Store',
     ],
 
+    'sla' => [
+        'on_track' => 'On track',
+        'due_soon' => 'Due soon',
+        'breached' => 'Breached',
+        'met'      => 'Met',
+    ],
+
     'table' => [
         'reference'     => 'Ticket #',
         'subject'       => 'Subject',
@@ -61,6 +68,8 @@ return [
         'assignee'      => 'Assigned to',
         'last_activity' => 'Last activity',
         'actions'       => 'Actions',
+        'sla'           => 'SLA',
+        'rating'        => 'Rating',
     ],
 
     'api' => [
@@ -72,5 +81,7 @@ return [
         'not_found'          => 'Ticket not found.',
         'related_not_found'  => 'That record could not be found.',
         'assignee_not_found' => 'That agent could not be found.',
+        'rated'              => 'Thanks for your feedback!',
+        'rate_only_resolved' => 'You can rate a ticket once it is resolved.',
     ],
 ];

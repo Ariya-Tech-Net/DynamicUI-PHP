@@ -9,6 +9,7 @@ use AriyaTech\DynamicUI\Models\Ticket\Ticket;
 use AriyaTech\DynamicUI\Support\Tickets\TicketOptions;
 use AriyaTech\DynamicUI\Support\Tickets\TicketParticipant;
 use AriyaTech\DynamicUI\Support\Tickets\TicketPortal;
+use AriyaTech\DynamicUI\Support\Tickets\TicketSla;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -42,6 +43,8 @@ class TicketIndexResource extends JsonResource
             'priority_label'   => TicketOptions::priorityLabel($this->priority),
             'status_label'     => TicketOptions::statusLabel($this->status),
             'assignee_name'    => TicketParticipant::name($this->relationLoaded('assignee') ? $this->assignee : null),
+            'sla_label'        => TicketSla::enabled() ? TicketSla::label(TicketSla::state($this->resource)) : null,
+            'csat_rating'      => $this->csat_rating,
             'awaiting'         => $this->last_reply_side === Ticket::SIDE_OWNER && ! $this->resource->isClosed(),
             'last_message_at'  => $this->last_message_at,
             'created_at'       => $this->created_at,

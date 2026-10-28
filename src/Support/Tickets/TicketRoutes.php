@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
  *   GET    {prefix}/{ticket}           show
  *   POST   {prefix}/{ticket}/reply     reply      {body}
  *   POST   {prefix}/{ticket}/close     close
+ *   POST   {prefix}/{ticket}/rating    rate       {rating: 1–5, comment?} (tickets.csat)
  *
  * Agent portal
  *   GET    {prefix}/meta               meta
@@ -81,6 +82,9 @@ final class TicketRoutes
                 if ($portal->isOwner())
                 {
                     Route::post('{ticket}/close', [$controller, 'close'])->whereUuid('ticket')->name('close');
+                    // Always mounted; answers 404 while `tickets.csat` is off.
+                    Route::post('{ticket}/rating', [$controller, 'rate'])->whereUuid('ticket')
+                        ->middleware('throttle:10,1')->name('rate');
                 }
                 else
                 {

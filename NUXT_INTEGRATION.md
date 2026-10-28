@@ -3941,3 +3941,38 @@ with inline-editable status and priority.
 
 `TicketCreateForm`'s "Describe your problem by voice" records once and fills the
 whole form: the message gets the full text, the subject its first sentence.
+
+### 16.8 Service levels (SLA) and satisfaction (CSAT)
+
+Both opt-in: `dynamic-ui.tickets.sla.enabled` / `dynamic-ui.tickets.csat.enabled`.
+
+**SLA.** Each priority carries two targets in hours (`tickets.sla.targets`): the team's
+first public reply, and the resolution. Deadlines are set when the ticket opens, follow
+a re-prioritisation until the first reply, and a reopened ticket owes a fresh
+resolution window. Agent portals receive:
+
+```json
+"sla": { "state": "on_track|due_soon|breached|met", "state_label": "…",
+         "color": { "background_color": "#…", "text_color": "#…" },
+         "first_response_due_at": "…", "resolution_due_at": "…",
+         "first_responded_at": "…", "resolved_at": "…" }
+```
+
+Owner portals never receive `sla`. The inbox table gains an `SLA` badge column.
+`dynamic-ui:tickets-sla` (scheduled every 15 minutes) fires `TicketSlaBreached`
+(`kind`: `response` | `resolution`) once per breach — the host alerts its agents.
+
+**CSAT.** On the FIRST resolution `TicketRatingRequested` fires (the host asks the owner
+however it reaches them). Both sides receive
+`"csat": {rating, comment, rated_at, can_rate}`; the owner rates with
+`POST {prefix}/{ticket}/rating {rating: 1–5, comment?}` — only on a resolved/closed
+ticket (422 otherwise; 404 while CSAT is off). `TicketRated` fires on each rating.
+
+### 16.9 Importing a host's legacy tickets
+
+`php artisan dynamic-ui:tickets-import [--dry-run] [--drop]` copies a host's own
+`tickets` / `ticket_messages` (the schema the ariya-tech apps grew before the package
+shipped one) into the package tables, keeping ids. Configure `tickets.legacy`:
+`agent_model` (its messages are the agent side), `assignee_column`, and `related`
+(legacy FK column → model). SLA / CSAT columns are copied when present. Re-runnable;
+`--drop` removes the legacy tables only after verifying every row arrived.

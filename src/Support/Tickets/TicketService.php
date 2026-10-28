@@ -3,6 +3,8 @@
 namespace AriyaTech\DynamicUI\Support\Tickets;
 
 use AriyaTech\DynamicUI\Events\Tickets\TicketOpened;
+use AriyaTech\DynamicUI\Events\Tickets\TicketRated;
+use AriyaTech\DynamicUI\Events\Tickets\TicketRatingRequested;
 use AriyaTech\DynamicUI\Events\Tickets\TicketReplied;
 use AriyaTech\DynamicUI\Events\Tickets\TicketUpdated;
 use AriyaTech\DynamicUI\Models\Ticket\Ticket;
@@ -21,6 +23,11 @@ use Illuminate\Support\Facades\DB;
  *   - an internal note never changes the status — the owner did not see anything;
  *   - every status change leaves a `system` entry on the timeline, so both sides
  *     can see when (and by whom) a ticket was resolved.
+ *
+ * With `tickets.sla` on it also keeps the service-level timestamps (TicketSla):
+ * deadlines on open (moved by a re-prioritisation before the first reply), the
+ * first agent reply, resolution, and a fresh resolution window on reopen. With
+ * `tickets.csat` on, the first resolution asks the owner for a rating.
  *
  * Events fire AFTER the transaction commits, so a queued listener never looks the
  * ticket up before it exists.
@@ -43,6 +50,7 @@ class TicketService
                 'last_reply_side' => Ticket::SIDE_OWNER,
             ]);
             $ticket->ticketable()->associate($owner);
+            TicketSla::setDeadlines($ticket, now());
 
             if ($related)
             {
@@ -90,6 +98,12 @@ class TicketService
                 'last_reply_side' => $side,
             ]);
 
+            // The first PUBLIC agent reply keeps the response promise.
+            if ($side === Ticket::SIDE_AGENT && ! $ticket->first_responded_at)
+            {
+                $ticket->first_responded_at = now();
+            }
+
             if ($next)
             {
                 $changes = $this->applyStatus($ticket, $next, $sender);
@@ -105,6 +119,7 @@ class TicketService
         if ($changes)
         {
             TicketUpdated::dispatch($ticket, $changes, $sender);
+            $this->requestRatingIfResolved($ticket, $changes);
         }
 
         return $message;
@@ -143,6 +158,12 @@ class TicketService
                 }
             }
 
+            // A new priority before anyone answered: the promise follows it.
+            if (isset($applied['priority']) && ! $ticket->first_responded_at)
+            {
+                TicketSla::setDeadlines($ticket);
+            }
+
             if (array_key_exists('assignee', $changes))
             {
                 $assignee = $changes['assignee'];
@@ -167,9 +188,44 @@ class TicketService
         if ($applied)
         {
             TicketUpdated::dispatch($ticket, $applied, $actor);
+            $this->requestRatingIfResolved($ticket, $applied);
         }
 
         return $ticket;
+    }
+
+    /**
+     * The owner's rating (`tickets.csat`). Only on a resolved/closed ticket — the
+     * endpoint refuses otherwise; re-rating replaces the earlier answer.
+     */
+    public function rate(Ticket $ticket, int $rating, ?string $comment = null): Ticket
+    {
+        $ticket->forceFill([
+            'csat_rating'  => max(1, min(5, $rating)),
+            'csat_comment' => $comment !== null && trim($comment) !== '' ? trim($comment) : null,
+            'csat_at'      => now(),
+        ])->save();
+
+        TicketRated::dispatch($ticket);
+
+        return $ticket;
+    }
+
+    /** Ask once, on the FIRST resolution, and only when CSAT is on. */
+    private function requestRatingIfResolved(Ticket $ticket, array $changes): void
+    {
+        $to = $changes['status'][1] ?? null;
+
+        if (! config('dynamic-ui.tickets.csat.enabled', false)
+            || ! in_array($to, Ticket::CLOSED_STATUSES, true)
+            || $ticket->csat_requested_at
+            || $ticket->csat_rating)
+        {
+            return;
+        }
+
+        $ticket->forceFill(['csat_requested_at' => now()])->saveQuietly();
+        TicketRatingRequested::dispatch($ticket);
     }
 
     public function delete(Ticket $ticket): void
@@ -188,6 +244,7 @@ class TicketService
 
         $ticket->status = $status;
         $ticket->closed_at = in_array($status, Ticket::CLOSED_STATUSES, true) ? ($ticket->closed_at ?? now()) : null;
+        TicketSla::statusChanged($ticket, (string) $from, $status);
 
         $entry = new TicketMessage([
             'side'        => Ticket::SIDE_SYSTEM,

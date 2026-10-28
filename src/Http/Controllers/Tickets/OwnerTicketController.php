@@ -65,6 +65,30 @@ class OwnerTicketController extends TicketController
     }
 
     /**
+     * POST {prefix}/{ticket}/rating — `{rating: 1–5, comment?}`, once the ticket is
+     * resolved or closed (`tickets.csat`). A later rating replaces the earlier one.
+     */
+    public function rate(Request $request, string $ticket): JsonResponse
+    {
+        if (! config('dynamic-ui.tickets.csat.enabled', false))
+        {
+            abort(404);
+        }
+
+        $model = $this->find($request, $ticket);
+
+        if (! $model->isClosed())
+        {
+            throw ValidationException::withMessages(['rating' => trans('dynamic-ui::tickets.api.rate_only_resolved')]);
+        }
+
+        $data = $request->validate(TicketRules::rate());
+        $this->service->rate($model, (int) $data['rating'], $data['comment'] ?? null);
+
+        return $this->ticketResponse($request, $model->fresh(), trans('dynamic-ui::tickets.api.rated'));
+    }
+
+    /**
      * `dynamic-ui.tickets.related_aliases` — a legacy field naming the related
      * record (`order_id` → type `order`), for clients built before `related_type` /
      * `related_id` existed. Rewritten onto the generic pair BEFORE validation, so it
