@@ -11,6 +11,13 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.23.9] — 2026-11-01
+
+Pairs with `@ariyatech/dynamic-ui` 1.23.9. **No code changed; version alignment**. The
+release stops Android voice dictation from repeating Arabic words (frontend only).
+
+---
+
 ## [v1.23.8] — 2026-11-01
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.8. **No code changed; version alignment** — the
