@@ -2529,6 +2529,31 @@ On the PHP side, build the nav in a **Service** gated by the same abilities the 
 uses — `EXAMPLES.md` §8.8 is the worked example — so the nav cannot advertise a section
 a policy will refuse.
 
+#### Preloading sidebar pages
+
+A link can carry its page descriptor, so clicking it needs no `dynamic-page` request (§10):
+
+```php
+return $sidebar->preloadPages(app(AdminPageResolver::class), request(), except: ['/']);
+```
+
+```jsonc
+{ "to": "/products", "label": "Products", "page": { "type": "table", "schemaUrl": "…", "dataUrl": "…" } }
+```
+
+- **Only a pointer is sent:** a descriptor with `schemaUrl` and no inline `schema`. It says
+  where the schema and rows live, so it can't go stale. An inline schema can hold live
+  values (dashboard stats, a settings form), so those links keep resolving per click.
+- **List expensive pages in `except`.** Each handler runs on every session request, and
+  one whose page would be discarded anyway, like a dashboard, only wastes its queries.
+- **The schema and rows are still requested per page.** Only the `dynamic-page` call goes.
+- **The request has no `path` or `domain`.** A resolver that answers differently per
+  domain should not preload.
+
+`<DuiSidebar>` registers these, and the layer's catch-all route uses one only for a bare URL
+in the language the nav arrived in. Anything else asks the API as before: a URL with a query
+string, a language switch, a reload, or a link with no `page`.
+
 ### 9.7 The host shell: `<AppSplash>` + `<DuiSidebar>`
 
 Both ship with the package. **Use them rather than writing the equivalent**, in every
@@ -3976,3 +4001,262 @@ shipped one) into the package tables, keeping ids. Configure `tickets.legacy`:
 `agent_model` (its messages are the agent side), `assignee_column`, and `related`
 (legacy FK column → model). SLA / CSAT columns are copied when present. Re-runnable;
 `--drop` removes the legacy tables only after verifying every row arrived.
+
+---
+
+## 17. Payload encryption (optional)
+
+AES-256-GCM on the requests and JSON responses between the layer and the API. **Off
+unless a key is set**; with no key nothing changes, and the backend does not even add
+the middleware.
+
+```
+# Generate a pair
+php artisan dynamic-ui:encryption-keys
+
+# Laravel: secret, and never given to the frontend
+DYNAMIC_UI_ENCRYPTION_PRIVATE_KEY=<private>
+
+# Nuxt: public
+NUXT_PUBLIC_DYNAMIC_UI_ENCRYPTION_PUBLIC_KEY=<public>
+```
+
+Each client generates a temporary ECDH P-256 pair per page load and sends its public half
+in `X-Dui-Key`. Both sides run ECDH, then HKDF-SHA256 (no salt) twice, for one AES key per
+direction: info `dynamic-ui request v1` and `dynamic-ui response v1`. A captured response
+therefore cannot be sent back as a request. There is no IV setting: a random 12-byte IV is generated
+per message and sent with it. It is not secret, but it must never repeat under one key.
+
+**What this protects:** someone who captures the traffic cannot read it, even after
+reading the app's JavaScript, because that holds only the public key.
+
+**What it does not do:**
+
+- **Replace HTTPS.** Whoever can alter the JavaScript in transit can swap the public key.
+  WebCrypto also requires a secure context, so with a key set the frontend rejects
+  requests on a plain `http` origin other than localhost, rather than sending plaintext.
+- **Act as access control.** Anyone can encrypt to the public key, so a decrypted request
+  says nothing about who sent it.
+- **Hide data from the browser's own user or from XSS.** Plaintext exists in the page.
+- **Protect past traffic if the private key leaks.** With the server's key fixed, whoever
+  obtains it can decrypt recorded traffic. Keep it as secret as `APP_KEY`.
+
+### 17.1 What is encrypted
+
+| Traffic | With a key |
+|---|---|
+| JSON body | Encrypted |
+| Query string (including one already in the URL) | Encrypted |
+| JSON response, including 4xx/5xx | Encrypted when the request sent `X-Dui-Key` with `X-Dui-Encrypted` or `X-Dui-Auth` |
+| Bearer token | Sealed, when `withEncryption()` receives it (§17.4) |
+| Multipart (text fields and files) | Only with the `multipart` switch (§17.9); otherwise sent as is, with an encrypted response |
+| Binary or streamed response (table export) | Encrypted whole, filename dropped (§17.2) |
+
+The URL path and the method stay visible unless paths are hidden (§17.5), and so do
+all other headers.
+
+**Not covered, because the browser sends them with no chance to encrypt:** the HTML of a
+server-rendered page (with whatever data it rendered), and cookies on a page load, which
+includes a token kept in a cookie. A file the browser loads by URL, such as `<img src>`,
+is also plain. A CDN in front of the site can read all of these.
+
+### 17.2 Wire format
+
+All binary values are base64.
+
+```jsonc
+// JSON body, and JSON response
+{ "_dui_enc": 1, "iv": "<12 bytes>", "data": "<ciphertext + 16-byte tag>" }
+```
+
+- **Query:** `?_dui_enc=<iv>.<data>` in unpadded base64url. The plaintext is the query
+  string itself, parsed with `parse_str`.
+- **Download:** `Content-Type: application/vnd.dui-sealed`, whose body is the binary
+  `iv + ciphertext + tag` over `<original content type>\n<bytes>`. The caller gets the
+  original Blob and names the file itself. The whole file is held in memory on both sides.
+- **Multipart:** form fields `_dui_enc=1`, `iv` and `data`, plus one part per file named
+  `_dui_file_<n>`, whose content is the binary `iv + ciphertext + tag`. `data` decrypts
+  to:
+
+  ```json
+  {
+    "fields": [["title", "hello"], ["_method", "PUT"]],
+    "files": [{ "field": "items[0][photo]", "name": "cat.png", "type": "image/png", "part": "_dui_file_0" }]
+  }
+  ```
+
+  The backend rebuilds `$request->input()` and `$request->file()` from this, so
+  controllers and the `file` validation rule work unchanged.
+
+### 17.3 Behaviour a host should know
+
+- **It is negotiated per request.** A request with no envelope is accepted, and a response
+  is encrypted only for a request that sent the header, so mobile apps and webhooks keep
+  working. Encryption is not enforced on any route.
+- **A request that fails to decrypt, or asks for encryption with no usable `X-Dui-Key`,
+  gets a plain `400`** (`message` only), before the controller runs.
+- **CORS must allow `X-Dui-Encrypted`, `X-Dui-Key`, `X-Dui-Auth`, `X-Dui-Route` and `X-Dui-Stamp`.** Laravel's default `allowed_headers: ['*']` does.
+  A restricted list will fail the browser's preflight on a cross-origin API.
+- **The layer encrypts its own requests only.** Everything through `useDynamicUi().http`
+  is covered, whichever adapter is behind it, and so is the `platformUrl` branding request.
+  A host's direct calls (login, profile, a store's list request) are not. To cover a
+  host's client, wrap it:
+
+  ```ts
+  import { withEncryption } from "@ariyatech/dynamic-ui";
+
+  const api = withEncryption(rawApi, {
+    publicKey: useRuntimeConfig().public.dynamicUi.encryptionPublicKey,
+    encryptMultipart: useRuntimeConfig().public.dynamicUi.encryptMultipart,
+  });
+  ```
+
+  Wrapping a client that also backs `$dynamicUiHttp` is safe: a sealed request is not
+  sealed twice.
+- **`encryptMultipart` costs memory.** Each file is read fully into browser memory to
+  encrypt it, and into server memory to decrypt it. The bar reports the encrypted
+  upload, after a pause while the files are encrypted.
+- **Rotating the pair breaks open tabs.** A tab holding the old public key gets `400`s
+  until it reloads, so deploy both sides together.
+
+### 17.4 The bearer token
+
+With a key set, `withEncryption()` moves an `Authorization` header it receives into a
+sealed `X-Dui-Auth` header (`<iv>.<data>` in unpadded base64url). The middleware restores
+it before auth runs, so guards and `$request->bearerToken()` work unchanged.
+
+**It can only seal a token it can see.** A token added by a fetch interceptor, behind the
+wrapper, still goes out in plain `Authorization`. A host's adapter therefore has to add
+the token first and call a wrapped client:
+
+```ts
+const api = withEncryption(
+  (url, o) => $fetch(url, { baseURL, ...o }),
+  { publicKey: useRuntimeConfig().public.dynamicUi.encryptionPublicKey },
+);
+
+export default defineNuxtPlugin(() => ({
+  provide: {
+    dynamicUiHttp: (url, o) =>
+      api(url, { ...o, headers: { ...o?.headers, Authorization: `Bearer ${token()}` } }),
+  },
+}));
+```
+
+**A client that attaches its token in an `ofetch` `onRequest` hook** can't use a wrapper,
+because that hook runs after the wrapper has finished. Use `encryptionHooks()`, listed after
+the hook that sets the token. It also covers every call through that client, with no
+change at the call site:
+
+```ts
+// Auto-imported from the layer, and set up from env. With no key it does nothing.
+const encryption = useEncryptionHooks();
+
+ofetch.create({
+  onRequest: [addTokenAndLocale, encryption.onRequest],
+  onResponse: [encryption.onResponse, finishLoadingBar],
+});
+```
+
+A response to a request carrying `X-Dui-Auth` is always encrypted, whether or not it asked,
+so a captured token cannot be re-sent to read the answer.
+
+A captured token can't be re-used either: each request carries a single-use stamp (§17.8).
+
+### 17.5 Hiding API paths
+
+Switched on with `hidePaths` (§17.9). Every API call then goes out as `POST /api/_dui` at the API's origin. Its real method and
+path travel in a sealed `X-Dui-Route` header (`<iv>.<data>` in unpadded base64url, over
+`GET /admin/products`). The middleware restores them before routing, so the matched route's
+own middleware, auth, throttling, 404s and 405s apply as on a direct request.
+
+- **It needs the key.** Without one it is off, and the backend has no tunnel at all.
+- **The network still sees** the API host, timing and sizes. Cloudflare rules by path no
+  longer apply to these calls, and web server logs show one URL for all of them.
+- **Page URLs on a full load stay visible.** The browser asks for them before any code runs.
+- **A file loaded by URL** (`<img src>`) goes direct, so its path is visible.
+- **It must be the last step before the network**, the only place that knows the real base
+  URL. `useEncryptionHooks()` and the layer's fallback adapter do this. A host's own
+  `withEncryption()` needs `{ hidePaths: true, baseURL }`. A relative URL with no absolute
+  base goes direct: still encrypted, with its path visible.
+- **The API must be at its origin's root.** `/api/_dui` is fixed, so it has to be reachable
+  there and covered by `cors.paths`.
+
+### 17.6 Keeping tokens away from a CDN
+
+A browser sends a cookie with every page load, and a CDN decrypts HTTPS to proxy the site.
+So while a key is set, `useAuthToken(name)` keeps the token in `localStorage`, and it leaves
+the browser only sealed in an API call. The server can then no longer see who is signed in,
+so signed-in pages must render in the browser only:
+
+```ts
+// nuxt.config.ts
+runtimeConfig: { public: { dynamicUi: {
+  clientOnlyHosts: ["panel.example.com"],  // exact hostnames
+  clientOnlyPaths: ["account"],            // first path segment, after an optional locale
+} } }
+```
+
+With no key, `useAuthToken()` is an ordinary cookie and these lists do nothing. Adding or
+removing the key moves the token across on the next visit, so nobody is signed out.
+
+The token in `localStorage` outlives the browser session, so set a token expiry on the
+backend. Scripts can read it, as they could the cookie, so XSS is no better or worse.
+
+### 17.7 Turning it all off
+
+Remove the two keys and rebuild. The backend then installs no middleware, sends no switches and
+shows no Encryption tab, and the frontend sends plain requests, keeps tokens in cookies and
+renders every page on the server.
+
+### 17.8 Replay protection
+
+Always on while a key is set. Every request under a client key carries a sealed `X-Dui-Stamp`
+(`<iv>.<data>` in unpadded base64url), over this JSON:
+
+```jsonc
+{
+  "t": 1793900000,   // unix time
+  "n": "<32 hex>",   // random id, single use
+  "m": "GET",        // the real method
+  "p": "/admin/products",  // the real path; the backend matches it by its end
+  "q": "<sha256>",   // of the sealed query token, or ""
+  "b": "<sha256>",   // of the sealed body's `data`, or ""
+  "a": "<sha256>"    // of X-Dui-Auth, or ""
+}
+```
+
+The backend answers `400` before the controller runs when the stamp is missing, or does not
+match the request, or is more than `dynamic-ui.encryption.replay_window` from now (24 hours), or
+its id was already used. A captured request can't get a new stamp, because making one under that
+client key takes its private key, which never leaves the browser.
+
+- **The window is long on purpose.** Within it the id is what stops a replay, so it only bounds
+  how long ids are stored, and a short one would lock out anyone whose clock is hours wrong. A
+  clock more than 24 hours off gets a `400` on every request.
+- **Ids live in the default cache store,** which every API server must share. A signed-out `GET`
+  is not stored, because anyone can make one from scratch.
+- **A body that is not sealed is not bound.** With text off (§17.9), a plain body can be altered
+  in transit, though the token still can't be re-used.
+- **A request that never arrived can still be delivered once,** within the window, by whoever
+  held it back.
+
+### 17.9 Choosing what to encrypt
+
+The env holds only the keys. The rest comes with the platform payload (§11), so an admin can
+change it with no rebuild:
+
+```jsonc
+{ "platform": { "encryption": { "text": true, "multipart": false, "hidePaths": false } } }
+```
+
+The package's settings screen shows these on an Encryption tab while a key is set. A host with
+its own endpoint sends them with `DynamicPlatform::encryption($text, $multipart, $hidePaths)`,
+which sends nothing when there is no key.
+
+- **The first request of a page load is the platform request,** so it can't know the switches
+  yet. It is encrypted, and goes to its normal path. With no `platformUrl`: text on, the rest off.
+- **`refresh: "platform"`** on the save applies them from the next request.
+- **The backend accepts both forms at all times,** so a tab holding old switches keeps working.
+- **Text off still seals the token** and still stamps. A response to a request with a sealed
+  token or route stays encrypted, or a captured token could be replayed to read it.

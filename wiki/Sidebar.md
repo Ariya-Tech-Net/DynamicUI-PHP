@@ -59,6 +59,7 @@ const nav = [
 | `exact` | exact-active matching (for an overview link like `/`). |
 | `badge` | a count. |
 | `children` | sub-items ⇒ this item becomes a collapsible group. |
+| `page` | this link's page descriptor, sent by the backend (see [Preloading pages](#preloading-pages)). |
 
 ### Groups
 
@@ -71,6 +72,21 @@ const nav = [
 - In the **collapsed rail**, clicking a group **expands the rail** rather than opening a
   flyout: there's no room for a submenu in an 80px column, and a flyout would be a second
   popup layer to manage.
+
+## Preloading pages
+
+A sidebar click normally asks `dynamic-page` what the URL is. Ask for the answers with the nav, and
+table links skip that request:
+
+```php
+return $sidebar->preloadPages(app(AdminPageResolver::class), request(), except: ['/']);
+```
+
+`<DuiSidebar>` picks them up with no other change. Only pointer pages are kept (a `schemaUrl` and no
+inline schema), because an inline schema can hold live values, like a dashboard's stats, that would
+stay frozen at login. List such pages in `except` so their handlers don't run on every session request.
+
+The route still asks the API for a URL with a query string, after a language switch, and on a reload.
 
 ## Slots
 

@@ -31,6 +31,7 @@ class PlatformSettingsForm
         'general'  => LucideIcons::Settings,
         'theme'    => LucideIcons::Palette,
         'branding' => LucideIcons::Image,
+        'encryption' => LucideIcons::Lock,
     ];
 
     public function __construct(private readonly string $submitUrl, private readonly ?string $redirectTo = null)
@@ -96,6 +97,7 @@ class PlatformSettingsForm
         return match ($definition['type'])
         {
             'email'  => DynamicInput::email($name, $label)->optional()->value($value),
+            'boolean' => DynamicInput::boolean($name, $label)->value((bool) ($value ?? $definition['default'] ?? false)),
 
             // The stored value is the slug; the label is what is shown. An empty
             // first option is "no choice" — the frontend's own palette or look —

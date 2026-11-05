@@ -32,6 +32,10 @@ one JSON contract, [`NUXT_INTEGRATION.md`](./NUXT_INTEGRATION.md).
 
 ## Always-follow rules
 
+- **Encryption follows the key, and removing the key must restore everything** (`wiki/Encryption.md`).
+  Anything added for it stays inert with no key: no middleware, no payload fields, no settings tab.
+  The env holds only the keys; what gets encrypted comes from the platform settings. The middleware
+  sits just after `HandleCors`: a preflight must never reach it, and its own 400s need CORS headers.
 - **Keep the shared contract in sync.** If a change alters the emitted payload shape,
   update `NUXT_INTEGRATION.md`, note it in `CHANGELOG.md`, and flag the matching `nuxt/`
   change.

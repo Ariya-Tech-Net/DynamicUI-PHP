@@ -80,3 +80,5 @@ built-in for.
   `release` skill.
 - No `vendor/` locally: lint with `php -l`; a full-autoload repro needs an
   `Illuminate\Contracts\Support\Arrayable` stub. See `CLAUDE.md` for the full rule set.
+- Optional encryption needs no controller changes. A host with its own platform endpoint adds
+  `DynamicPlatform::encryption()` to its payload. See `wiki/Encryption.md`.

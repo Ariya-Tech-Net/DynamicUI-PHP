@@ -32,6 +32,7 @@ return [
     'group_general'  => 'General',
     'group_theme'    => 'Theme',
     'group_branding' => 'Branding',
+    'group_encryption' => 'Encryption',
 
     // Keyed by the setting key with dots as underscores.
     'fields' => [
@@ -44,5 +45,8 @@ return [
         'branding_logo_dark'  => 'Logo (dark mode)',
         'branding_icon'       => 'Icon / favicon',
         'branding_icon_dark'  => 'Icon / favicon (dark mode)',
+        'encryption_text'       => 'Encrypt requests and responses',
+        'encryption_multipart'  => 'Encrypt file uploads (uses more memory on large files)',
+        'encryption_hide_paths' => 'Hide API paths from the network',
     ],
 ];

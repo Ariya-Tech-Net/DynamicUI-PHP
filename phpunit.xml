@@ -27,6 +27,10 @@
         <testsuite name="tickets">
             <directory>tests/Tickets</directory>
         </testsuite>
+        <!-- Payload encryption (§17): what a controller sees behind the global middleware. -->
+        <testsuite name="encryption">
+            <directory>tests/Encryption</directory>
+        </testsuite>
         <testsuite name="backup">
             <directory>tests/Backup</directory>
         </testsuite>

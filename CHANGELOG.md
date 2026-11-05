@@ -11,6 +11,30 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.24.0] — 2026-11-06
+
+Pairs with `@ariyatech/dynamic-ui` 1.24.0.
+
+### Added
+
+- **Replay protection and server-side switches** (`NUXT_INTEGRATION.md` §17.8, §17.9). A request
+  under a client key needs a valid single-use `X-Dui-Stamp`, whose ids are kept in the default
+  cache store. `DynamicPlatform::encryption()` and an Encryption tab on the settings screen choose
+  what gets encrypted, while a key is set.
+- **Hidden API paths** (`NUXT_INTEGRATION.md` §17.5): with an encryption key, the middleware
+  restores the method and path sealed in `X-Dui-Route` on `POST /api/_dui` before routing.
+- **`DynamicSidebar::preloadPages()`** sends each link's page pointer with the nav, so a
+  sidebar click needs no `dynamic-page` request (`NUXT_INTEGRATION.md` §9.6). Opt-in.
+- **Optional payload encryption** (ECDH P-256 key agreement, AES-256-GCM, a random IV per
+  message), `NUXT_INTEGRATION.md` §17. `php artisan dynamic-ui:encryption-keys` generates a
+  pair; set `DYNAMIC_UI_ENCRYPTION_PRIVATE_KEY` to turn it on. Unset, the `EncryptedPayloads`
+  middleware is not installed and nothing changes. A cross-origin API with a restricted
+  CORS `allowed_headers` must allow `X-Dui-Encrypted`, `X-Dui-Key`, `X-Dui-Auth`, `X-Dui-Route` and `X-Dui-Stamp`. File downloads are sealed for
+  clients that opt in. Requests and responses use
+  separate AES keys, and a bearer token can travel sealed in `X-Dui-Auth` (§17.4).
+
+---
+
 ## [v1.23.9] — 2026-11-01
 
 Pairs with `@ariyatech/dynamic-ui` 1.23.9. **No code changed; version alignment**. The

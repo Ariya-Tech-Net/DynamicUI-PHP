@@ -33,7 +33,12 @@ return [
     'group_theme'    => 'ڕووکار',
     'group_branding' => 'ناسنامە',
 
+    'group_encryption' => 'شفرەکردن',
+
     'fields' => [
+        'encryption_text'       => 'شفرەکردنی داواکاری و وەڵامەکان',
+        'encryption_multipart'  => 'شفرەکردنی بارکردنی فایل (بۆ فایلی گەورە بیرگەی زیاتر بەکاردەهێنێت)',
+        'encryption_hide_paths' => 'شاردنەوەی ڕێڕەوەکانی API لە تۆڕ',
         'platform_name'       => 'ناوی پلاتفۆرم',
         'contact_email'       => 'ئیمەیڵی پەیوەندی',
         'contact_phone'       => 'ژمارەی پەیوەندی',

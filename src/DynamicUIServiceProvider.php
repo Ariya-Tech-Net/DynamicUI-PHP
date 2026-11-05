@@ -4,6 +4,7 @@ namespace AriyaTech\DynamicUI;
 
 use AriyaTech\DynamicUI\Console\Commands\BackupDatabaseToTelegram;
 use AriyaTech\DynamicUI\Console\Commands\CheckTicketSla;
+use AriyaTech\DynamicUI\Console\Commands\GenerateEncryptionKeys;
 use AriyaTech\DynamicUI\Console\Commands\ImportLegacyTickets;
 use AriyaTech\DynamicUI\Support\Tickets\TicketSla;
 use AriyaTech\DynamicUI\Contracts\LanguageResolver;
@@ -13,6 +14,7 @@ use AriyaTech\DynamicUI\Contracts\TicketRelatedResolver;
 use AriyaTech\DynamicUI\Http\Controllers\VoiceTranscriptionController;
 use AriyaTech\DynamicUI\Http\Controllers\DynamicPageController;
 use AriyaTech\DynamicUI\Http\Controllers\PlatformSettingsController;
+use AriyaTech\DynamicUI\Http\Middleware\EncryptedPayloads;
 use AriyaTech\DynamicUI\Schemas\Platform\PlatformSettingsPages;
 use AriyaTech\DynamicUI\Schemas\Tickets\TicketPages;
 use AriyaTech\DynamicUI\Support\ConfigLanguageResolver;
@@ -25,6 +27,8 @@ use AriyaTech\DynamicUI\Support\Voice\GoogleSpeechTranscriber;
 use AriyaTech\DynamicUI\Support\Voice\NullTranscriber;
 use AriyaTech\DynamicUI\Support\Voice\OpenAiTranscriber;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -101,6 +105,7 @@ class DynamicUIServiceProvider extends ServiceProvider
                 : base_path('database/migrations'),
         ], 'dynamic-ui-migrations');
 
+        $this->registerEncryptedPayloads();
         $this->registerDynamicPageRoute();
         $this->registerPlatformSettings();
         $this->registerTickets();
@@ -111,12 +116,56 @@ class DynamicUIServiceProvider extends ServiceProvider
             $this->commands([
                 BackupDatabaseToTelegram::class,
                 CheckTicketSla::class,
+                GenerateEncryptionKeys::class,
                 ImportLegacyTickets::class,
             ]);
 
             $this->scheduleBackup();
             $this->scheduleTicketSla();
         }
+    }
+
+    /**
+     * Install the payload encryption middleware (§17), only when a key is set: an app
+     * with no key does not gain even a no-op in its middleware stack.
+     *
+     * Global rather than on the `api` group, so it runs before TrimStrings and friends
+     * and they clean plaintext instead of an envelope. See EncryptedPayloads.
+     *
+     * Directly AFTER HandleCors, not first: a preflight must be answered without reaching
+     * this, and this middleware's own 400 needs CORS headers, or a browser reports it as
+     * a network failure instead of letting the app read it.
+     */
+    private function registerEncryptedPayloads(): void
+    {
+        if (blank(config('dynamic-ui.encryption.private_key')) ||! $this->app->bound(HttpKernel::class))
+        {
+            return;
+        }
+
+        $kernel = $this->app->make(HttpKernel::class);
+
+        // Not on the contract, only on the framework's Kernel.
+        if (! method_exists($kernel, 'prependMiddleware'))
+        {
+            return;
+        }
+
+        // setGlobalMiddleware() does not exist on Laravel 10, and a host may have removed
+        // HandleCors. Either way prepending is still correct for everything but CORS,
+        // and the middleware itself skips a preflight.
+        $global = $kernel->getGlobalMiddleware();
+        $cors = array_search(HandleCors::class, $global, true);
+
+        if ($cors === false || ! method_exists($kernel, 'setGlobalMiddleware'))
+        {
+            $kernel->prependMiddleware(EncryptedPayloads::class);
+
+            return;
+        }
+
+        array_splice($global, $cors + 1, 0, [EncryptedPayloads::class]);
+        $kernel->setGlobalMiddleware($global);
     }
 
     /**

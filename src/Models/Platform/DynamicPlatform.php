@@ -39,6 +39,9 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     public ?string $contactEmail = null;
     public ?string $contactPhone = null;
 
+    /** @var array{text: bool, multipart: bool, hidePaths: bool}|null */
+    public ?array $encryption = null;
+
     /**
      * The component looks the frontend ships (§11.11) — slug => label.
      *
@@ -176,6 +179,19 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
         return self::UI_THEMES;
     }
 
+    /**
+     * What the frontend should encrypt (§17.9). Sent only while a key is set, so with none
+     * the payload is what it always was. These are switches and hold nothing secret.
+     */
+    public function encryption(bool $text = true, bool $multipart = false, bool $hidePaths = false): self
+    {
+        $this->encryption = blank(config('dynamic-ui.encryption.private_key'))
+            ? null
+            : ['text' => $text, 'multipart' => $multipart, 'hidePaths' => $hidePaths];
+
+        return $this;
+    }
+
     public function toArray(): array
     {
         // `!== null`, never bare array_filter() — see DynamicTheme::toArray().
@@ -189,6 +205,7 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
             'uiTheme'      => $this->uiTheme,
             'contactEmail' => $this->contactEmail,
             'contactPhone' => $this->contactPhone,
+            'encryption'   => $this->encryption,
         ], fn ($v) => $v !== null);
     }
 }

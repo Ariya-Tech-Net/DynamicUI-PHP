@@ -26,6 +26,9 @@ class SidebarItem implements Arrayable, JsonSerializable {
     /** @var SidebarItem[] */
     public array $children = [];
 
+    /** @var array<string, mixed>|null this link's page descriptor (§9.6), when preloaded */
+    public ?array $page = null;
+
     public function __construct(
         public string       $to,
         public string       $label,
@@ -76,6 +79,7 @@ class SidebarItem implements Arrayable, JsonSerializable {
             'icon'     => $this->icon?->value,
             'exact'    => $this->exact,
             'badge'    => $this->badge,
+            'page'     => $this->page,
             'children' => $this->children
                 ? array_map(fn (SidebarItem $c) => $c->toArray(), $this->children)
                 : null,

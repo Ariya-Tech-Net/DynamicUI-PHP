@@ -1877,6 +1877,39 @@ origin to every visitor.
 
 ---
 
+# Part 8 — Encryption
+
+Optional encryption of API traffic on top of HTTPS, for when something between the browser and the
+API can read HTTPS, such as a CDN. **Off until a key is set, and removing it restores everything:**
+with no key the middleware isn't installed at all.
+
+```bash
+php artisan dynamic-ui:encryption-keys   # once: it prints both keys as a pair
+```
+
+```env
+DYNAMIC_UI_ENCRYPTION_PRIVATE_KEY=...              # Laravel. Secret, like APP_KEY.
+NUXT_PUBLIC_DYNAMIC_UI_ENCRYPTION_PUBLIC_KEY=...   # Nuxt. Safe to ship to browsers.
+```
+
+Controllers, auth and validation need no changes: the middleware restores each request before they
+run, and refuses any request that was replayed or altered. What gets encrypted is chosen on the
+settings screen's Encryption tab. A host with its own platform endpoint sends the choice itself:
+
+```php
+DynamicPlatform::make($name)->encryption($text, $multipart, $hidePaths);
+```
+
+Check these before turning it on:
+
+- `cors.paths` covers `/api/_dui`, and `cors.allowed_headers` allows the `X-Dui-*` headers.
+- The default cache store is shared by every API server, because it remembers used requests.
+- Token expiry is set, because the frontend then keeps tokens in `localStorage`.
+
+The full guide is `wiki/Encryption.md`, and the wire format is `NUXT_INTEGRATION.md` §17.
+
+---
+
 ## Available skills
 
 | Skill | Trigger | What it does |

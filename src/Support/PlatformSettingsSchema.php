@@ -23,7 +23,7 @@ use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
  *    its light counterpart, and dark ink on transparent vanishes on a dark
  *    sidebar (§11.9).
  *
- * Types: string | email | select | image. A `select` names the lang key of its
+ * Types: string | email | select | image | boolean. A `select` names the lang key of its
  * empty first option in `empty` ("no preset" and "default look" read differently).
  */
 class PlatformSettingsSchema
@@ -32,6 +32,7 @@ class PlatformSettingsSchema
     public static function definitions(): array
     {
         return [
+            ...self::encryptionDefinitions(),
             ['key' => 'platform_name', 'group' => 'general', 'type' => 'string', 'default' => config('app.name')],
             ['key' => 'contact_email', 'group' => 'general', 'type' => 'email'],
             ['key' => 'contact_phone', 'group' => 'general', 'type' => 'string'],
@@ -50,6 +51,26 @@ class PlatformSettingsSchema
             ['key' => 'branding.logo_dark', 'group' => 'branding', 'type' => 'image'],
             ['key' => 'branding.icon',      'group' => 'branding', 'type' => 'image'],
             ['key' => 'branding.icon_dark', 'group' => 'branding', 'type' => 'image'],
+        ];
+    }
+
+    /**
+     * The encryption switches (§17.9). Only while a key is set: without one they could
+     * do nothing, and a tab of switches that do nothing would mislead whoever flips them.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function encryptionDefinitions(): array
+    {
+        if (blank(config('dynamic-ui.encryption.private_key')))
+        {
+            return [];
+        }
+
+        return [
+            ['key' => 'encryption.text',       'group' => 'encryption', 'type' => 'boolean', 'default' => true],
+            ['key' => 'encryption.multipart',  'group' => 'encryption', 'type' => 'boolean', 'default' => false],
+            ['key' => 'encryption.hide_paths', 'group' => 'encryption', 'type' => 'boolean', 'default' => false],
         ];
     }
 
@@ -84,6 +105,7 @@ class PlatformSettingsSchema
     {
         return $key === 'platform_name'
             || str_starts_with($key, 'theme.')
+            || str_starts_with($key, 'encryption.')
             || str_starts_with($key, 'branding.');
     }
 }

@@ -3,10 +3,13 @@
 namespace AriyaTech\DynamicUI\Models\Sidebar;
 
 use AriyaTech\DynamicUI\Concerns\SerializesToJson;
+use AriyaTech\DynamicUI\Contracts\PageResolver;
 use AriyaTech\DynamicUI\enums\LucideIcons;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use JsonSerializable;
+use Throwable;
 
 /**
  * A schema-driven sidebar navigation — the counterpart of
@@ -84,6 +87,76 @@ class DynamicSidebar implements Arrayable, JsonSerializable {
     {
         $this->platformSettingsLink = false;
         return $this;
+    }
+
+    /**
+     * Send each link's page descriptor with the nav, so clicking it needs no
+     * `dynamic-page` request (§9.6).
+     *
+     * Only a POINTER is kept: a descriptor with a `schemaUrl` and no inline schema. It
+     * names where the schema and rows live, so it cannot go stale. An inline schema can
+     * hold live values, such as a dashboard's stats or a form's saved settings, which
+     * would stay frozen at login. Those links keep resolving per click.
+     *
+     * Every handler runs on every session request, so list a page in `$except` when its
+     * handler does real work only to be discarded here (a dashboard's stat queries).
+     *
+     * A failure leaves that link to resolve per click: a broken screen must not take
+     * the whole session request down with it.
+     *
+     * @param string[] $except paths whose handlers should not run
+     */
+    public function preloadPages(PageResolver $resolver, Request $request, array $except = []): self
+    {
+        $this->preloadItems($this->items, $resolver, $request, array_map($this->pathOf(...), $except));
+
+        return $this;
+    }
+
+    /**
+     * @param SidebarItem[] $items
+     * @param string[]      $except
+     */
+    private function preloadItems(array $items, PageResolver $resolver, Request $request, array $except): void
+    {
+        foreach ($items as $item)
+        {
+            if ($item->children)
+            {
+                $this->preloadItems($item->children, $resolver, $request, $except);
+
+                continue;
+            }
+
+            $path = $this->pathOf($item->to);
+
+            if ($item->to === '' || in_array($path, $except, true))
+            {
+                continue;
+            }
+
+            try
+            {
+                $page = $resolver->resolve($path, $request)?->toArray();
+            }
+            catch (Throwable $e)
+            {
+                report($e);
+
+                continue;
+            }
+
+            if (isset($page['schemaUrl']) && ! isset($page['schema']))
+            {
+                $item->page = $page;
+            }
+        }
+    }
+
+    /** The URL's path, the form a resolver matches on: hosts also link with absolute URLs. */
+    private function pathOf(string $to): string
+    {
+        return '/' . trim((string) (parse_url($to, PHP_URL_PATH) ?? ''), '/');
     }
 
     public function toArray(): array

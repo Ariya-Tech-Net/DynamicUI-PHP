@@ -29,6 +29,33 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Payload encryption
+    |--------------------------------------------------------------------------
+    |
+    | AES-256-GCM on the requests and JSON responses of clients that opt in
+    | (NUXT_INTEGRATION.md §17). Unset → nothing is encrypted and the middleware is
+    | not even installed. `php artisan dynamic-ui:encryption-keys` generates the pair:
+    | the private key goes here, and the public key becomes the frontend's
+    | NUXT_PUBLIC_DYNAMIC_UI_ENCRYPTION_PUBLIC_KEY.
+    |
+    | This does NOT replace HTTPS, and it is not access control: anyone can encrypt to
+    | the public key, and a browser's user can always see their own traffic.
+    |
+    | What gets encrypted is chosen on the platform settings screen, not here (§17.9).
+    |
+    */
+
+    'encryption' => [
+        'private_key' => env('DYNAMIC_UI_ENCRYPTION_PRIVATE_KEY'),
+
+        // Seconds a request stays valid, and so how long its id is remembered in the
+        // cache to stop a replay (§17.8). The default cache store has to be shared by
+        // every API server. Long on purpose: see EncryptedPayloads::verifyStamp().
+        'replay_window' => 86400,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Dynamic pages
     |--------------------------------------------------------------------------
     |

@@ -36,6 +36,7 @@ class PlatformSettingsWriter
             match ($definition['type'])
             {
                 'email'  => $rules["settings.{$key}"] = ['nullable', 'email', 'max:255'],
+                'boolean' => $rules["settings.{$key}"] = ['nullable', 'boolean'],
                 'select' => $rules["settings.{$key}"] = ['nullable', 'string', Rule::in(['', ...array_keys($definition['options'] ?? [])])],
 
                 // No SVG. An SVG is a document that can carry script, and these
@@ -72,6 +73,14 @@ class PlatformSettingsWriter
             }
 
             $value = is_string($value) ? trim($value) : $value;
+
+            if ($definition['type'] === 'boolean')
+            {
+                PlatformSettings::put((string) $key, filter_var($value, FILTER_VALIDATE_BOOLEAN));
+                $written[] = (string) $key;
+
+                continue;
+            }
 
             // Belt and braces for a caller that skipped rules(): a preset or a UI
             // look the package does not ship reads as "none chosen". Checked

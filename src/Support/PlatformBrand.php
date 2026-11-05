@@ -19,7 +19,12 @@ class PlatformBrand
             ->favicon(self::url(PlatformSettings::get('branding.icon')))
             ->faviconDark(self::url(PlatformSettings::get('branding.icon_dark')))
             ->contactEmail(self::text(PlatformSettings::get('contact_email')))
-            ->contactPhone(self::text(PlatformSettings::get('contact_phone')));
+            ->contactPhone(self::text(PlatformSettings::get('contact_phone')))
+            ->encryption(
+                (bool) PlatformSettings::get('encryption.text', true),
+                (bool) PlatformSettings::get('encryption.multipart', false),
+                (bool) PlatformSettings::get('encryption.hide_paths', false),
+            );
 
         $preset = PlatformSettings::get('theme.preset');
 

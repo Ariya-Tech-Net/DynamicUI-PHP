@@ -62,6 +62,7 @@ change.
 - **[[Dynamic-Pages]]** — one route for every screen: let the backend decide what a URL is.
 - **[[Sidebar]]** — the app shell, nav groups, badges, slots.
 - **[[Theming]]** — brand colours, dark mode, and the specificity traps.
+- **[[Encryption]]** — optional encryption, hidden API paths and replay protection.
 - **[[Troubleshooting]]** — the bugs that cost us a day each. Read this one.
 - **[[Releasing]]** — cutting a tag.
 
