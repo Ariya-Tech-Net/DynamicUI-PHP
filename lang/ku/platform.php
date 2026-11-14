@@ -34,11 +34,13 @@ return [
     'group_branding' => 'ناسنامە',
 
     'group_encryption' => 'شفرەکردن',
+    'group_dashboard' => 'داشبۆرد',
 
     'fields' => [
         'encryption_text'       => 'شفرەکردنی داواکاری و وەڵامەکان',
         'encryption_multipart'  => 'شفرەکردنی بارکردنی فایل (بۆ فایلی گەورە بیرگەی زیاتر بەکاردەهێنێت)',
         'encryption_hide_paths' => 'شاردنەوەی ڕێڕەوەکانی API لە تۆڕ',
+        'dashboard_server_status' => 'پیشاندانی دۆخی سێرڤەر (پرۆسێسەر، بیرگە، دیسک) لە داشبۆرددا',
         'platform_name'       => 'ناوی پلاتفۆرم',
         'contact_email'       => 'ئیمەیڵی پەیوەندی',
         'contact_phone'       => 'ژمارەی پەیوەندی',

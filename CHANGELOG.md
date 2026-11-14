@@ -11,6 +11,27 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.25.0] — 2026-11-14
+
+Pairs with `@ariyatech/dynamic-ui` 1.25.0.
+
+### Added
+
+- **Server status for the dashboard** (`NUXT_INTEGRATION.md` §12.11). A new
+  `dashboard.server_status` switch on the ui-settings screen (its own *Dashboard* tab,
+  off by default). While it is on, the brand payload carries `serverStatus: { url,
+  interval }` and `GET {api_prefix}/ui-settings/server-status`
+  (`dynamic-ui.server-status`, behind the screen's middleware) answers with CPU,
+  memory, disk, load and uptime read from `/proc` (`Support\ServerStatus`). Switched
+  off, it answers `{ "enabled": false }`. Poll interval:
+  `DYNAMIC_UI_SERVER_STATUS_INTERVAL` (default 10 s).
+- **`ColumnAction` can carry a `method`** (§3.3.4): `linkAction(..., method:
+  FormMethods::Post)` or `->method()`. The frontend sends the request and re-fetches the
+  table instead of navigating. `GET` and null emit nothing, so existing payloads are
+  unchanged.
+
+---
+
 ## [v1.24.0] — 2026-11-06
 
 Pairs with `@ariyatech/dynamic-ui` 1.24.0.

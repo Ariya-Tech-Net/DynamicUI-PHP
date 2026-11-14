@@ -32,6 +32,7 @@ class PlatformSettingsForm
         'theme'    => LucideIcons::Palette,
         'branding' => LucideIcons::Image,
         'encryption' => LucideIcons::Lock,
+        'dashboard'  => LucideIcons::LayoutDashboard,
     ];
 
     public function __construct(private readonly string $submitUrl, private readonly ?string $redirectTo = null)

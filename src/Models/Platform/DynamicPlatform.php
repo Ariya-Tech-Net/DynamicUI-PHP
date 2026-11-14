@@ -36,6 +36,8 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     public ?string $faviconDark = null;
     public ?DynamicTheme $theme = null;
     public ?string $uiTheme = null;
+    /** @var array{url: string, interval: int}|null */
+    public ?array $serverStatus = null;
     public ?string $contactEmail = null;
     public ?string $contactPhone = null;
 
@@ -192,6 +194,18 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /**
+     * The dashboard's server-status card (§12.11): the endpoint it polls, or null to
+     * leave the card off. Sent only while the ui-settings switch is on, so a frontend
+     * never draws a card whose request the API would answer `enabled: false`.
+     */
+    public function serverStatus(?string $url, int $interval = 10): self
+    {
+        $this->serverStatus = is_string($url) && $url !== '' ? ['url' => $url, 'interval' => max(3, $interval)] : null;
+
+        return $this;
+    }
+
     public function toArray(): array
     {
         // `!== null`, never bare array_filter() — see DynamicTheme::toArray().
@@ -206,6 +220,7 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
             'contactEmail' => $this->contactEmail,
             'contactPhone' => $this->contactPhone,
             'encryption'   => $this->encryption,
+            'serverStatus' => $this->serverStatus,
         ], fn ($v) => $v !== null);
     }
 }

@@ -51,6 +51,11 @@ class PlatformSettingsSchema
             ['key' => 'branding.logo_dark', 'group' => 'branding', 'type' => 'image'],
             ['key' => 'branding.icon',      'group' => 'branding', 'type' => 'image'],
             ['key' => 'branding.icon_dark', 'group' => 'branding', 'type' => 'image'],
+
+            // The admin dashboard's server-status card (§12.11). Off by default: CPU,
+            // memory and disk of the API host are not every tenant's business, and
+            // the card polls. On, the brand payload names the endpoint it reads.
+            ['key' => 'dashboard.server_status', 'group' => 'dashboard', 'type' => 'boolean', 'default' => false],
         ];
     }
 
@@ -106,6 +111,7 @@ class PlatformSettingsSchema
         return $key === 'platform_name'
             || str_starts_with($key, 'theme.')
             || str_starts_with($key, 'encryption.')
-            || str_starts_with($key, 'branding.');
+            || str_starts_with($key, 'branding.')
+            || str_starts_with($key, 'dashboard.');
     }
 }

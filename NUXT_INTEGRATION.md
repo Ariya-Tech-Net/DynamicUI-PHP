@@ -1294,6 +1294,30 @@ the derived one, or `null` to opt out.
 > colour outside that list generates no CSS and silently does nothing; adding a new
 > one to the PHP enum means adding it there too.
 
+#### 3.3.4 Actions that call their link (`method`)
+
+A row action with a `method` (`POST`, `PUT`, `PATCH`) is **sent**, not followed: a
+build's **Retry**, a payment's **Resend receipt**, a request's **Approve**. The cell
+calls `link` with that method through the host's `http`, shows the response's
+`message` (or the API's error), and the table — or card grid — re-runs its current
+query, so the changed row, and any row the call created, are on screen without a
+reload.
+
+```php
+ColumnAction::linkAction(route('admin.deployments.retry', $id), LucideIcons::RotateCw,
+    tailwindClasses: TailwindClasses::TextPrimary800, method: FormMethods::Post)
+    ->tooltip(__('Retry'));   // (fluent form: (new ColumnAction(...))->method(FormMethods::Post))
+```
+
+```jsonc
+{ "link": "https://api.example.com/admin/deployments/7/retry", "iconName": "RotateCw", "method": "POST" }
+```
+
+- Absent or `GET` ⇒ an ordinary link, exactly as before 1.25.0.
+- There is no confirmation step. A `DELETE` still belongs to `deleteAction()`, which
+  asks first (`emitName: deleteButtonClicked`).
+- Show-page actions already had `method` (§6); this is the same field on a table row.
+
 ### 3.4 Cards — the same table, re-slotted
 
 A cards view is **not a second schema and not a second endpoint**. It reads the same
@@ -3630,6 +3654,51 @@ The pieces are exported individually for a host laying out its own dashboard:
 `arcSlices`, `valueBounds`, `alignSeries`, `colorAt`, `CHART_PALETTE`).
 
 ---
+
+### 12.11 Server status (`<DuiServerStatus>`)
+
+A card with the API host's **CPU**, **memory**, **disk**, load and uptime, refreshed
+every few seconds. Turned on and off **on the backend only**: the ui-settings screen's
+*Dashboard* tab has one switch, `dashboard.server_status` (off by default).
+
+While it is on, the brand payload (§11) carries where to read it:
+
+```jsonc
+"serverStatus": { "url": "https://api.example.com/api/admin/ui-settings/server-status", "interval": 10 }
+```
+
+and that endpoint (behind the ui-settings screen's own admin middleware) answers:
+
+```jsonc
+{
+  "enabled": true,
+  "status": {
+    "hostname": "web-1", "os": "Linux 6.8.0", "php": "8.3.12", "uptime": 864000,
+    "cpu":    { "percent": 12.5, "cores": 4, "load": [0.42, 0.51, 0.48] },
+    "memory": { "total": 8589934592, "used": 3221225472, "available": 5368709120, "percent": 37.5,
+                "swap_total": 2147483648, "swap_used": 0 },
+    "disk":   { "path": "/var/www/api", "total": 107374182400, "used": 42949672960, "free": 64424509440, "percent": 40 },
+    "taken_at": "2026-11-14T10:00:00+00:00"
+  }
+}
+```
+
+Switched off, the key is absent from the brand and the endpoint answers
+`{ "enabled": false }`.
+
+- Memory "used" is `MemTotal − MemAvailable`, the kernel's own figure — "free" alone
+  counts the page cache as used. CPU is measured over a quarter second between two
+  `/proc/stat` reads. Disk is the volume holding the Laravel app.
+- A reading the server cannot take (not Linux, `/proc` hidden) is `null`, never `0`.
+  The card shows "—" for it rather than an empty meter that looks like an idle machine.
+- **Frontend:** place `<DuiServerStatus />` on the dashboard once. It reads
+  `serverStatus` from the platform state, renders **nothing** while it is absent, polls
+  at `interval` seconds (minimum 3), pauses while the browser tab is hidden, and stops
+  if the endpoint starts answering `enabled: false`, or `401`/`403` (an admin the
+  screen's `ability` denies sees no card, not an error). Labels are built in (en/ar/ku,
+  `server.*`). Meters turn amber at 70 % and red at 90 %.
+- Poll interval: `dynamic-ui.platform_settings.server_status_interval`
+  (`DYNAMIC_UI_SERVER_STATUS_INTERVAL`, default 10).
 
 ## 13. The error page (`DynamicErrorPage`)
 

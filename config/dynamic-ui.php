@@ -159,6 +159,10 @@ return [
 
         // Where uploaded logos go, on the `public` disk.
         'media_path' => 'dynamic-ui/platform',
+
+        // Seconds between polls of the dashboard's server-status card (§12.11), sent
+        // with its URL on the brand payload. The card is switched on in ui-settings.
+        'server_status_interval' => (int) env('DYNAMIC_UI_SERVER_STATUS_INTERVAL', 10),
     ],
 
     /*

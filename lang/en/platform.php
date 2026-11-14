@@ -33,6 +33,7 @@ return [
     'group_theme'    => 'Theme',
     'group_branding' => 'Branding',
     'group_encryption' => 'Encryption',
+    'group_dashboard' => 'Dashboard',
 
     // Keyed by the setting key with dots as underscores.
     'fields' => [
@@ -48,5 +49,6 @@ return [
         'encryption_text'       => 'Encrypt requests and responses',
         'encryption_multipart'  => 'Encrypt file uploads (uses more memory on large files)',
         'encryption_hide_paths' => 'Hide API paths from the network',
+        'dashboard_server_status' => 'Show server status (CPU, memory, disk) on the dashboard',
     ],
 ];

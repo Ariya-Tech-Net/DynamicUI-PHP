@@ -39,7 +39,26 @@ class PlatformBrand
 
         return $platform
             ->theme($theme?->primary !== null ? $theme : null)
-            ->uiTheme(is_string($ui) ? $ui : null);
+            ->uiTheme(is_string($ui) ? $ui : null)
+            ->serverStatus(self::serverStatusUrl(), (int) config('dynamic-ui.platform_settings.server_status_interval', 10));
+    }
+
+    /** The server-status endpoint, while the ui-settings switch is on (§12.11). */
+    public static function serverStatusUrl(): ?string
+    {
+        if (!filter_var(PlatformSettings::get('dashboard.server_status', false), FILTER_VALIDATE_BOOLEAN))
+        {
+            return null;
+        }
+
+        try
+        {
+            return route('dynamic-ui.server-status');
+        }
+        catch (\Throwable)
+        {
+            return null; // the route is not mounted (screen disabled, or no router)
+        }
     }
 
     /**

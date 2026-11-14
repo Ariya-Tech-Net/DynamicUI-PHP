@@ -8,6 +8,7 @@ use AriyaTech\DynamicUI\Schemas\Platform\PlatformSettingsForm;
 use AriyaTech\DynamicUI\Support\PlatformBrand;
 use AriyaTech\DynamicUI\Support\PlatformSettingsSchema;
 use AriyaTech\DynamicUI\Support\PlatformSettingsWriter;
+use AriyaTech\DynamicUI\Support\ServerStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -52,6 +53,24 @@ class PlatformSettingsController
             ['message' => trans('dynamic-ui::platform.updated')],
             ...($brandChanged ? [AppRefresh::Platform] : []),
         ));
+    }
+
+    /**
+     * GET {api_prefix}/ui-settings/server-status — the dashboard card's reading (§12.11).
+     *
+     * Behind the screen's own admin middleware: the brand payload is public, but what
+     * the machine is doing is not. Switched off, it says so instead of measuring.
+     */
+    public function serverStatus(ServerStatus $status): JsonResponse
+    {
+        $this->authorizeScreen();
+
+        if (PlatformBrand::serverStatusUrl() === null)
+        {
+            return response()->json(['enabled' => false]);
+        }
+
+        return response()->json(['enabled' => true, 'status' => $status->snapshot()]);
     }
 
     /**

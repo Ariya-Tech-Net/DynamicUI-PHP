@@ -62,7 +62,7 @@ class PlatformSettingsTest extends TestCase
     {
         $tabs = $this->getJson('/api/admin/ui-settings/form')->assertOk()->json('data.tabs');
 
-        $this->assertSame(['general', 'theme', 'branding'], array_column($tabs, 'key'));
+        $this->assertSame(['general', 'theme', 'branding', 'dashboard'], array_column($tabs, 'key'));
     }
 
     public function test_the_ui_theme_field_is_a_card_picker(): void

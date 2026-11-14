@@ -253,6 +253,11 @@ class DynamicUIServiceProvider extends ServiceProvider
                 // which PHP only parses on POST (Laravel reads `_method` from it).
                 Route::match(['put', 'post'], 'ui-settings', [PlatformSettingsController::class, 'update'])
                     ->name('dynamic-ui.platform-settings.update');
+
+                // The dashboard's server-status card (§12.11); answers `enabled: false`
+                // while the screen's switch is off.
+                Route::get('ui-settings/server-status', [PlatformSettingsController::class, 'serverStatus'])
+                    ->name('dynamic-ui.server-status');
             });
 
         $public = config('dynamic-ui.platform_settings.public_route', '/api/platform');

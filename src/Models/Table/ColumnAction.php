@@ -2,6 +2,7 @@
 
 namespace AriyaTech\DynamicUI\Models\Table;
 
+use AriyaTech\DynamicUI\enums\FormMethods;
 use AriyaTech\DynamicUI\enums\LucideIcons;
 use AriyaTech\DynamicUI\enums\TailwindClasses;
 use Illuminate\Support\Str;
@@ -29,6 +30,13 @@ class ColumnAction {
      * icon button with no name has no tooltip and is read out as just "button".
      */
     public ?string $tooltip = null;
+    /**
+     * Call `link` with this method instead of navigating to it (§3.3.4) — a row's
+     * **Retry**, **Approve**, **Resend**. The frontend sends the request, shows the
+     * API's message and re-fetches the table. Null (or GET) keeps the action a link.
+     * A DELETE still belongs to {@see deleteAction()}, which asks first.
+     */
+    public ?FormMethods $method = null;
 
     public function __construct(?string $link = null, ?string $emitName = null, ?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary, ?TailwindClasses $darkTailwindClasses = null)
     {
@@ -65,7 +73,7 @@ class ColumnAction {
         ))->toArray();
 
     }
-    public static function linkAction(?string $link = null,?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary, ?TailwindClasses $darkTailwindClasses = null): array
+    public static function linkAction(?string $link = null,?LucideIcons $iconName = null, ?string $label = null, ?TailwindClasses $tailwindClasses = TailwindClasses::TextPrimary, ?TailwindClasses $darkTailwindClasses = null, ?FormMethods $method = null): array
     {
         return (new ColumnAction(
             link: $link,
@@ -73,7 +81,7 @@ class ColumnAction {
             label: $label,
             tailwindClasses: $tailwindClasses,
             darkTailwindClasses: $darkTailwindClasses
-        ))->toArray();
+        ))->method($method)->toArray();
 
     }
 
@@ -120,6 +128,14 @@ class ColumnAction {
 
     }
 
+
+    /** Send `link` this method instead of navigating — see {@see $method}. */
+    public function method(?FormMethods $method): self
+    {
+        $this->method = $method === FormMethods::Get ? null : $method;
+
+        return $this;
+    }
 
     /** Hover text for an icon-only action — see {@see $tooltip}. */
     public function tooltip(?string $text): self

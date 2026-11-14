@@ -34,11 +34,13 @@ return [
     'group_branding' => 'الهوية',
 
     'group_encryption' => 'التشفير',
+    'group_dashboard' => 'لوحة التحكم',
 
     'fields' => [
         'encryption_text'       => 'تشفير الطلبات والاستجابات',
         'encryption_multipart'  => 'تشفير رفع الملفات (يستخدم ذاكرة أكبر مع الملفات الكبيرة)',
         'encryption_hide_paths' => 'إخفاء مسارات الواجهة البرمجية عن الشبكة',
+        'dashboard_server_status' => 'إظهار حالة الخادم (المعالج، الذاكرة، القرص) في لوحة التحكم',
         'platform_name'       => 'اسم المنصة',
         'contact_email'       => 'البريد الإلكتروني للتواصل',
         'contact_phone'       => 'هاتف التواصل',
