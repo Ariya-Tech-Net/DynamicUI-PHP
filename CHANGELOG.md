@@ -11,6 +11,13 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.25.1] — 2026-11-16
+
+Pairs with `@ariyatech/dynamic-ui` 1.25.1. **No code changed; version alignment**. The
+release keeps the voice-input language menu on screen (frontend only).
+
+---
+
 ## [v1.25.0] — 2026-11-14
 
 Pairs with `@ariyatech/dynamic-ui` 1.25.0.
