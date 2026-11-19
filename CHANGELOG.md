@@ -11,6 +11,24 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+
+## [Unreleased] — planned as v1.26.0
+
+Pairs with `@ariyatech/dynamic-ui` 1.26.0 (and the new Flutter renderer, `dynamic_ui` 1.26.0).
+Contract: NUXT_INTEGRATION.md §19.
+
+### Added
+
+- **Versioned public API** (§19). The platform brand, dynamic pages, the ui-settings admin
+  API and the standalone voice route mount under `/api/{version}/…` for every version in
+  `dynamic-ui.api.versions` (`/api/platform` → `/api/v1/platform`). The first version keeps
+  the existing route names. Responses carry `X-API-Version`.
+- **The pre-versioning paths stay** as deprecated aliases (`legacy.*` route names,
+  `Deprecation` + `Link: rel="successor-version"`), until `DYNAMIC_UI_API_LEGACY_PATHS=false`.
+- **`PlatformBrand::extend()`**: a host finishes the §11 payload (a palette from its own
+  settings, say) without replacing the route.
+
+---
 ## [v1.25.1] — 2026-11-16
 
 Pairs with `@ariyatech/dynamic-ui` 1.25.1. **No code changed; version alignment**. The

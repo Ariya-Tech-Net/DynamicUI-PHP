@@ -4329,3 +4329,61 @@ which sends nothing when there is no key.
 - **The backend accepts both forms at all times,** so a tab holding old switches keeps working.
 - **Text off still seals the token** and still stamps. A response to a request with a sealed
   token or route stays encrypted, or a captured token could be replayed to read it.
+
+---
+
+## 19. Versioning
+
+The package's own public API is versioned **by path**, right after `/api`:
+
+| Route | Versioned path | Old path (deprecated alias) |
+|---|---|---|
+| Platform brand (§11) | `GET /api/v1/platform` | `GET /api/platform` |
+| Dynamic pages (§10) | `GET /api/v1/dynamic-page` | `GET /api/dynamic-page` |
+| UI settings (admin) | `/api/v1/admin/ui-settings…` | `/api/admin/ui-settings…` |
+| Voice transcription (standalone) | `POST /api/v1/<voice.route>` | `POST <voice.route>` |
+
+The paths follow the host's config (`pages.route`, `platform_settings.public_route`,
+`platform_settings.api_prefix`, `voice.route`): the version is inserted after their `/api`.
+
+**Why a path, not a header.** An installed mobile app keeps calling the URLs it was built
+with for months. A URL that names its contract can be cached, logged and pinned. A change
+that would break an old build ships as a new version rather than under it.
+
+### 19.1 The rules
+
+- **Every version in `dynamic-ui.api.versions` is mounted** (`DYNAMIC_UI_API_VERSIONS`,
+  comma-separated, oldest first; default `v1`).
+- **Route names stay stable.** The first version keeps the names the package always had,
+  so `route('dynamic-ui.platform')` now returns `/api/v1/platform`. Later versions are
+  prefixed: `v2.dynamic-ui.platform`.
+- **Old paths keep working** while `dynamic-ui.api.legacy_paths` is on
+  (`DYNAMIC_UI_API_LEGACY_PATHS`, default on). They answer as the **current** version
+  (`DYNAMIC_UI_API_VERSION`) and add:
+
+  ```
+  Deprecation: true
+  Link: <https://api.example.com/api/v1/platform>; rel="successor-version"
+  ```
+
+- **Every response says which version answered**, with `X-API-Version: v1`.
+- **Ticket portals (§16) are not mounted here.** Their prefix is the host's own route space,
+  so the host versions them: `'prefix' => 'v1/customer/tickets'`.
+
+### 19.2 Frontends pin a version
+
+| Renderer | Setting | Default |
+|---|---|---|
+| Nuxt | `NUXT_PUBLIC_DYNAMIC_UI_API_VERSION` → `dynamicUi.apiVersion` | `v1` |
+| Flutter | `DynamicUiConfig.apiVersion` | `v1` |
+
+An unversioned `platformUrl` / `pageResolveUrl` (`…/api/platform`) is pinned to that
+version (`…/api/v1/platform`). A URL that already names a version (`…/api/v2/platform`) is
+used exactly as written. A URL outside `/api` is the host's own endpoint and is not touched.
+
+### 19.3 Finishing the brand on the server
+
+`PlatformBrand::extend(fn (DynamicPlatform $p) => …)` lets a host fill what the ui-settings
+screen left empty, such as a palette from its own settings, without serving its own
+`/api/platform`. Return a replacement, or `null` to keep the mutated platform. Extenders run
+in registration order on every request.

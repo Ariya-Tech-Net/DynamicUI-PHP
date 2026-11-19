@@ -104,6 +104,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | API versions
+    |--------------------------------------------------------------------------
+    |
+    | The package's own public routes — the platform brand (§11), dynamic pages
+    | (§10), the ui-settings admin API and the voice route — are mounted under
+    | `/api/{version}/…` for every version listed here, oldest first
+    | (`/api/platform` → `/api/v1/platform`). The first version keeps the route
+    | names the package always had; later ones are prefixed (`v2.…`).
+    |
+    | `legacy_paths` keeps the pre-versioning paths answering as `current`, with
+    | `Deprecation` and `Link: rel="successor-version"` headers, so a deployed
+    | frontend or app keeps working while it moves. Turn it off once no
+    | traffic reaches them. Ticket portals (§16) are versioned by the host:
+    | put the version in the portal's `prefix`.
+    |
+    */
+
+    'api' => [
+        'versions'     => array_values(array_filter(array_map('trim', explode(',', (string) env('DYNAMIC_UI_API_VERSIONS', 'v1'))))),
+        'current'      => env('DYNAMIC_UI_API_VERSION', 'v1'),
+        'legacy_paths' => (bool) env('DYNAMIC_UI_API_LEGACY_PATHS', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Platform settings screen
     |--------------------------------------------------------------------------
     |

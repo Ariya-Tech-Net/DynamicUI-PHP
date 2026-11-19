@@ -2,6 +2,8 @@
 
 namespace AriyaTech\DynamicUI;
 
+use AriyaTech\DynamicUI\Support\ApiVersion;
+
 use AriyaTech\DynamicUI\Console\Commands\BackupDatabaseToTelegram;
 use AriyaTech\DynamicUI\Console\Commands\CheckTicketSla;
 use AriyaTech\DynamicUI\Console\Commands\GenerateEncryptionKeys;
@@ -194,12 +196,16 @@ class DynamicUIServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware((array) config('dynamic-ui.pages.middleware', ['api']))
-            ->get(
-                (string) config('dynamic-ui.pages.route', '/api/dynamic-page'),
-                DynamicPageController::class,
-            )
-            ->name('dynamic-ui.page');
+        // Once per API version (/api/v1/dynamic-page), plus the legacy path.
+        ApiVersion::mount(function (\Closure $path, string $names, array $versioning): void
+        {
+            Route::middleware([...(array) config('dynamic-ui.pages.middleware', ['api']), ...$versioning])
+                ->get(
+                    $path((string) config('dynamic-ui.pages.route', '/api/dynamic-page')),
+                    DynamicPageController::class,
+                )
+                ->name($names . 'dynamic-ui.page');
+        });
     }
 
     /**
@@ -241,33 +247,37 @@ class DynamicUIServiceProvider extends ServiceProvider
         }
 
         $prefix = '/' . trim((string) config('dynamic-ui.platform_settings.api_prefix', '/api/admin'), '/');
-
-        Route::middleware((array) config('dynamic-ui.platform_settings.middleware', ['api', 'auth']))
-            ->prefix($prefix)
-            ->group(function (): void
-            {
-                Route::get('ui-settings/form', [PlatformSettingsController::class, 'form'])
-                    ->name('dynamic-ui.platform-settings.form');
-
-                // POST as well as PUT: a form carrying files is sent as multipart,
-                // which PHP only parses on POST (Laravel reads `_method` from it).
-                Route::match(['put', 'post'], 'ui-settings', [PlatformSettingsController::class, 'update'])
-                    ->name('dynamic-ui.platform-settings.update');
-
-                // The dashboard's server-status card (§12.11); answers `enabled: false`
-                // while the screen's switch is off.
-                Route::get('ui-settings/server-status', [PlatformSettingsController::class, 'serverStatus'])
-                    ->name('dynamic-ui.server-status');
-            });
-
         $public = config('dynamic-ui.platform_settings.public_route', '/api/platform');
 
-        if (is_string($public) && trim($public) !== '')
+        // Once per API version (/api/v1/admin/ui-settings, /api/v1/platform),
+        // plus the legacy paths — see ApiVersion.
+        ApiVersion::mount(function (\Closure $path, string $names, array $versioning) use ($prefix, $public): void
         {
-            Route::middleware(['api'])
-                ->get($public, [PlatformSettingsController::class, 'platform'])
-                ->name('dynamic-ui.platform');
-        }
+            Route::middleware([...(array) config('dynamic-ui.platform_settings.middleware', ['api', 'auth']), ...$versioning])
+                ->prefix($path($prefix))
+                ->group(function () use ($names): void
+                {
+                    Route::get('ui-settings/form', [PlatformSettingsController::class, 'form'])
+                        ->name($names . 'dynamic-ui.platform-settings.form');
+
+                    // POST as well as PUT: a form carrying files is sent as multipart,
+                    // which PHP only parses on POST (Laravel reads `_method` from it).
+                    Route::match(['put', 'post'], 'ui-settings', [PlatformSettingsController::class, 'update'])
+                        ->name($names . 'dynamic-ui.platform-settings.update');
+
+                    // The dashboard's server-status card (§12.11); answers `enabled: false`
+                    // while the screen's switch is off.
+                    Route::get('ui-settings/server-status', [PlatformSettingsController::class, 'serverStatus'])
+                        ->name($names . 'dynamic-ui.server-status');
+                });
+
+            if (is_string($public) && trim($public) !== '')
+            {
+                Route::middleware(['api', ...$versioning])
+                    ->get($path($public), [PlatformSettingsController::class, 'platform'])
+                    ->name($names . 'dynamic-ui.platform');
+            }
+        });
     }
 
     /**
@@ -313,9 +323,12 @@ class DynamicUIServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware([...(array) config('dynamic-ui.voice.middleware', ['api', 'auth']), ...TicketRoutes::throttle()])
-            ->post($route, VoiceTranscriptionController::class)
-            ->name('dynamic-ui.voice.transcribe');
+        ApiVersion::mount(function (\Closure $path, string $names, array $versioning) use ($route): void
+        {
+            Route::middleware([...(array) config('dynamic-ui.voice.middleware', ['api', 'auth']), ...TicketRoutes::throttle(), ...$versioning])
+                ->post($path($route), VoiceTranscriptionController::class)
+                ->name($names . 'dynamic-ui.voice.transcribe');
+        });
     }
 
     /**

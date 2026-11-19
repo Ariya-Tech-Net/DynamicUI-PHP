@@ -11,7 +11,42 @@ use Illuminate\Support\Facades\Storage;
  */
 class PlatformBrand
 {
+    /** @var list<\Closure(DynamicPlatform): ?DynamicPlatform> */
+    private static array $extenders = [];
+
+    /**
+     * Let the host finish the payload — fill what the ui-settings screen left
+     * empty from its own settings (a palette, contact details), or add to it.
+     * The callback receives the platform as the screen built it and may return
+     * a replacement, or null to keep the (mutated) one. Called in registration
+     * order, on every request, so it reads live settings.
+     *
+     *     PlatformBrand::extend(fn (DynamicPlatform $p) => $p->theme(...));
+     */
+    public static function extend(\Closure $callback): void
+    {
+        self::$extenders[] = $callback;
+    }
+
+    /** For tests: drop every extender. */
+    public static function flushExtenders(): void
+    {
+        self::$extenders = [];
+    }
+
     public static function current(): DynamicPlatform
+    {
+        $platform = self::fromSettings();
+
+        foreach (self::$extenders as $extend)
+        {
+            $platform = $extend($platform) ?? $platform;
+        }
+
+        return $platform;
+    }
+
+    private static function fromSettings(): DynamicPlatform
     {
         $platform = DynamicPlatform::make((string) PlatformSettings::get('platform_name', config('app.name')))
             ->icon(self::url(PlatformSettings::get('branding.logo')))
