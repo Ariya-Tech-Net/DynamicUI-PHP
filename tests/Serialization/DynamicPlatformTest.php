@@ -81,6 +81,19 @@ class DynamicPlatformTest extends TestCase
     }
 
     #[Test]
+    public function address_and_hours_are_trimmed_and_a_blank_one_is_absent(): void
+    {
+        $platform = DynamicPlatform::make('X')->contactAddress(' 1 Main St ')->contactHours('Mon–Fri, 9–17')->toArray();
+
+        $this->assertSame('1 Main St', $platform['contactAddress']);
+        $this->assertSame('Mon–Fri, 9–17', $platform['contactHours']);
+
+        $blank = DynamicPlatform::make('X')->contactAddress('  ')->contactHours(null)->toArray();
+        $this->assertArrayNotHasKey('contactAddress', $blank);
+        $this->assertArrayNotHasKey('contactHours', $blank);
+    }
+
+    #[Test]
     public function a_platform_emits_only_what_it_was_given(): void
     {
         $platform = DynamicPlatform::make('Acme Clinic')->toArray();

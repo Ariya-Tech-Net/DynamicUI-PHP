@@ -44,6 +44,13 @@ class DynamicForm implements Arrayable, JsonSerializable {
     public ?string $background = null;
     /** @var array<int, FormFillAction> "fill from the server" buttons beside the submit (§2.18) */
     public array $fillActions = [];
+    /**
+     * A "Delete" button on an EDIT form (§2.19): the record's DELETE endpoint, plus an
+     * optional label and where to go once it is gone. Null ⇒ no button.
+     *
+     * @var array{url: string, label?: string, redirectTo?: string}|null
+     */
+    public ?array $deleteAction = null;
 
     public function __construct(
         string       $submitLink,
@@ -149,6 +156,21 @@ class DynamicForm implements Arrayable, JsonSerializable {
     }
 
     /** Append a single field, container, or already-serialized array. */
+    /**
+     * A "Delete" button beside the submit (§2.19), for an edit form. The frontend asks
+     * for confirmation (the same modal a table's delete uses), sends DELETE to `$url`,
+     * then navigates to `$redirectTo` — or, when that is null, to the form's own
+     * `redirectTo` if it is a single URL, else back. A null `$url` removes the button.
+     */
+    public function deleteAction(?string $url, ?string $label = null, ?string $redirectTo = null): self
+    {
+        $this->deleteAction = is_string($url) && trim($url) !== ''
+            ? array_filter(['url' => $url, 'label' => $label, 'redirectTo' => $redirectTo], fn ($v) => $v !== null && $v !== '')
+            : null;
+
+        return $this;
+    }
+
     public function add(Arrayable|array $input): self
     {
         $this->inputs[] = $input;
@@ -266,6 +288,12 @@ class DynamicForm implements Arrayable, JsonSerializable {
         if ($this->fillActions !== [])
         {
             $data['fillActions'] = array_map(fn (FormFillAction $action) => $action->toArray(), $this->fillActions);
+        }
+
+        // Omitted when none, like `background`.
+        if ($this->deleteAction !== null)
+        {
+            $data['deleteAction'] = $this->deleteAction;
         }
 
         return $data;

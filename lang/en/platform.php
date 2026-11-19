@@ -40,6 +40,8 @@ return [
         'platform_name'       => 'Platform name',
         'contact_email'       => 'Contact email',
         'contact_phone'       => 'Contact phone',
+        'contact_address'     => 'Contact address',
+        'contact_hours'       => 'Support hours',
         'theme_preset'        => 'Colour preset',
         'theme_ui'            => 'Interface style',
         'branding_logo'       => 'Logo',

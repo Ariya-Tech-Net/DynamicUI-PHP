@@ -44,6 +44,8 @@ return [
         'platform_name'       => 'اسم المنصة',
         'contact_email'       => 'البريد الإلكتروني للتواصل',
         'contact_phone'       => 'هاتف التواصل',
+        'contact_address'     => 'العنوان',
+        'contact_hours'       => 'ساعات الدعم',
         'theme_preset'        => 'نمط الألوان',
         'theme_ui'            => 'نمط الواجهة',
         'branding_logo'       => 'الشعار',

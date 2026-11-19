@@ -40,6 +40,8 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
     public ?array $serverStatus = null;
     public ?string $contactEmail = null;
     public ?string $contactPhone = null;
+    public ?string $contactAddress = null;
+    public ?string $contactHours = null;
 
     /** @var array{text: bool, multipart: bool, hidePaths: bool}|null */
     public ?array $encryption = null;
@@ -175,6 +177,22 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
         return $this;
     }
 
+    /** A postal / street address, as displayed — see {@see contactEmail()}. */
+    public function contactAddress(?string $address): self
+    {
+        $this->contactAddress = is_string($address) && trim($address) !== '' ? trim($address) : null;
+
+        return $this;
+    }
+
+    /** Support opening hours, as displayed ("Sat–Thu, 9:00 – 18:00") — see {@see contactEmail()}. */
+    public function contactHours(?string $hours): self
+    {
+        $this->contactHours = is_string($hours) && trim($hours) !== '' ? trim($hours) : null;
+
+        return $this;
+    }
+
     /** @return array<string, string> slug => label, for a settings picker. */
     public static function uiThemeOptions(): array
     {
@@ -219,6 +237,8 @@ class DynamicPlatform implements Arrayable, JsonSerializable {
             'uiTheme'      => $this->uiTheme,
             'contactEmail' => $this->contactEmail,
             'contactPhone' => $this->contactPhone,
+            'contactAddress' => $this->contactAddress,
+            'contactHours' => $this->contactHours,
             'encryption'   => $this->encryption,
             'serverStatus' => $this->serverStatus,
         ], fn ($v) => $v !== null);

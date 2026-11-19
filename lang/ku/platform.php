@@ -44,6 +44,8 @@ return [
         'platform_name'       => 'ناوی پلاتفۆرم',
         'contact_email'       => 'ئیمەیڵی پەیوەندی',
         'contact_phone'       => 'ژمارەی پەیوەندی',
+        'contact_address'     => 'ناونیشان',
+        'contact_hours'       => 'کاتەکانی پشتگیری',
         'theme_preset'        => 'شێوازی ڕەنگ',
         'theme_ui'            => 'شێوازی ڕووکار',
         'branding_logo'       => 'لۆگۆ',

@@ -55,6 +55,8 @@ class PlatformBrand
             ->faviconDark(self::url(PlatformSettings::get('branding.icon_dark')))
             ->contactEmail(self::text(PlatformSettings::get('contact_email')))
             ->contactPhone(self::text(PlatformSettings::get('contact_phone')))
+            ->contactAddress(self::text(PlatformSettings::get('contact_address')))
+            ->contactHours(self::text(PlatformSettings::get('contact_hours')))
             ->encryption(
                 (bool) PlatformSettings::get('encryption.text', true),
                 (bool) PlatformSettings::get('encryption.multipart', false),

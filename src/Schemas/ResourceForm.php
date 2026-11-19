@@ -140,6 +140,20 @@ abstract class ResourceForm {
     }
 
     /**
+     * The record's DELETE endpoint, for a "Delete" button on the EDIT form (§2.19).
+     * Null (the default) ⇒ no button; never asked for a create form.
+     *
+     *   protected function deleteUrl(mixed $model): ?string
+     *   {
+     *       return route('admin.services.destroy', $model);
+     *   }
+     */
+    protected function deleteUrl(mixed $model): ?string
+    {
+        return null;
+    }
+
+    /**
      * Last word before the form is returned — for anything the hooks above do not
      * cover, without having to reimplement the assembly.
      *
@@ -180,6 +194,13 @@ abstract class ResourceForm {
         $form->background($this->background($model));
 
         $form->addMany($this->fields($model));
+
+        if ($model !== null && ($deleteUrl = $this->deleteUrl($model)) !== null)
+        {
+            // After the delete, the same place a save goes — when that is one URL.
+            $redirect = $this->redirectTo($model);
+            $form->deleteAction($deleteUrl, redirectTo: is_string($redirect) && $redirect !== '' ? $redirect : null);
+        }
 
         return $this->finish($form, $model);
     }

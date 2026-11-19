@@ -882,6 +882,37 @@ time: the submit buttons and fill actions are disabled while any of them runs.
 Copy keys: `ui.filled` ("Form updated"), `ui.fill_failed` ("Could not fill the form.
 Please try again.").
 
+### 2.19 Delete from the edit form (`deleteAction`)
+
+An edit form may carry a "Delete" button, so a record can be removed from the screen the
+admin is already on instead of only from the table or the show page. Optional; OMITTED
+when there is none, and never sent on a create form.
+
+```json
+"deleteAction": {
+  "url": "https://api.example.test/admin/items/7/destroy", // the DELETE endpoint
+  "label": "Remove",                                       // OMITTED ⇒ "Delete"
+  "redirectTo": "/items"                                   // OMITTED ⇒ see below
+}
+```
+
+The frontend asks first, in the same confirmation modal a table's delete uses, then sends
+`DELETE` to `url`. Once it succeeds it navigates to `redirectTo`; without one, to the
+form's own `redirectTo` when that is a single URL (§2.15), else back.
+
+```php
+DynamicForm::make(route('items.update', $item), '/items')
+    ->deleteAction(route('items.destroy', $item));
+
+// or, on a ResourceForm — only called for an edit form:
+protected function deleteUrl(mixed $model): ?string
+{
+    return route('items.destroy', $model);
+}
+```
+
+Plain forms only: a `TabbedForm` (§7) does not render it.
+
 ## 3. Tables — the `DynamicTable` shape
 
 `indexTableData` returns:
@@ -2986,7 +3017,9 @@ GET {platformUrl}        // NUXT_PUBLIC_DYNAMIC_UI_PLATFORM_URL — no default; 
 
     // How a visitor reaches the platform — footers, help pages. Optional; see 11.12.
     "contactEmail": "hello@acme.test",
-    "contactPhone": "+1 555 0100"
+    "contactPhone": "+1 555 0100",
+    "contactAddress": "1 Main St, Springfield",
+    "contactHours": "Mon–Fri, 9:00 – 17:00"
   }
 }
 ```
@@ -3262,21 +3295,26 @@ The list lives twice — `UI_THEMES` in the layer's `core/utils/uiThemes.ts` and
 `DynamicPlatform::UI_THEMES` in PHP (the settings picker needs it) — and the two must be
 kept in step, like the colour presets in 11.8.
 
-### 11.12 Contact details (`contactEmail`, `contactPhone`)
+### 11.12 Contact details (`contactEmail`, `contactPhone`, `contactAddress`, `contactHours`)
 
-The platform's public email and phone, as plain display strings — what a storefront
+The platform's public email, phone, address and support hours, as plain display strings — what a storefront
 footer, a help page or a login screen's "contact us" shows. They ride on this payload
 rather than a host endpoint of its own for the same reason the name does: per-tenant,
 needed before a session exists, and edited on the same ui-settings screen (the
-`contact_email` / `contact_phone` settings, General tab).
+`contact_email` / `contact_phone` / `contact_address` / `contact_hours` settings,
+General tab). An app-store listing's support URL usually points at such a help page,
+so the details must come from the tenant's settings rather than a build-time default.
 
 Blank ⇒ absent (11.3): the frontend's own fallback applies instead of an empty
-`mailto:`. Read them with `usePlatform().contactEmail` / `.contactPhone` (11.7).
+`mailto:`. Read them with `usePlatform().contactEmail` / `.contactPhone` /
+`.contactAddress` / `.contactHours` (11.7). The address and hours are from 1.26.0.
 
 ```php
 DynamicPlatform::make('Acme')
     ->contactEmail($settings->email)
-    ->contactPhone($settings->phone);
+    ->contactPhone($settings->phone)
+    ->contactAddress($settings->address)
+    ->contactHours($settings->hours);
 ```
 
 ## 12. Dashboards (`DynamicDashboard`)

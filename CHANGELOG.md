@@ -12,7 +12,7 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
-## [Unreleased] — planned as v1.26.0
+## [v1.26.0] — 2026-11-20
 
 Pairs with `@ariyatech/dynamic-ui` 1.26.0 (and the new Flutter renderer, `dynamic_ui` 1.26.0).
 Contract: NUXT_INTEGRATION.md §18, §19.
@@ -29,6 +29,11 @@ Contract: NUXT_INTEGRATION.md §18, §19.
   the existing route names. Responses carry `X-API-Version`.
 - **The pre-versioning paths stay** as deprecated aliases (`legacy.*` route names,
   `Deprecation` + `Link: rel="successor-version"`), until `DYNAMIC_UI_API_LEGACY_PATHS=false`.
+- **A "Delete" button on edit forms** (§2.19): `DynamicForm::deleteAction($url, $label, $redirectTo)`,
+  or `ResourceForm::deleteUrl($model)` (edit forms only). Sent as `deleteAction`; omitted when none.
+- **`DynamicPlatform::contactAddress()` / `contactHours()`** (§11.12), filled from the new
+  `contact_address` / `contact_hours` settings on the ui-settings General tab. Blank ⇒ absent,
+  like the email and phone.
 - **`PlatformBrand::extend()`**: a host finishes the §11 payload (a palette from its own
   settings, say) without replacing the route.
 

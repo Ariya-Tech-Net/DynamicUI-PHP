@@ -36,6 +36,8 @@ class PlatformSettingsSchema
             ['key' => 'platform_name', 'group' => 'general', 'type' => 'string', 'default' => config('app.name')],
             ['key' => 'contact_email', 'group' => 'general', 'type' => 'email'],
             ['key' => 'contact_phone', 'group' => 'general', 'type' => 'string'],
+            ['key' => 'contact_address', 'group' => 'general', 'type' => 'string'],
+            ['key' => 'contact_hours', 'group' => 'general', 'type' => 'string'],
 
             // '' = no preset: the frontend's own palette (or its configured
             // default preset) applies. The list comes from DynamicTheme, so a
