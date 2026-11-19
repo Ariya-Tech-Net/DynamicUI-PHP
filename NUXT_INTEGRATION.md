@@ -4385,7 +4385,7 @@ build is always the latest version, so the Nuxt gate handles maintenance only.
 |---|---|
 | `PriceTag` | `amount`, `currency`, `was`, `note`, `decimals`. The old price shows only when it is higher than `amount`. Latin digits. |
 | `StarRating` (existing in Nuxt; in Flutter's `fields.dart`) | `value`, `max`, interactive select. |
-| `ReviewsSection` | `listUrl` returns `{[listKey]: {data, last_page}}` or an array. Rows: `{id, rating, comment\|body, created_at, student\|customer\|author: {name, photo_url}}`. The author may write when `canReview` is set, or when `eligibilityUrl` returns `{can_review: true}`. `submitUrl` receives a POST `{rating, [bodyKey]}`. |
+| `ReviewsSection` | `listUrl` returns `{[listKey]: {data, last_page}}` or an array. `listKey` may be a dotted path (`teacher.reviews`). Rows: `{id, rating, comment\|body, created_at, student\|customer\|author}`, where the author is `{name, photo_url}` or a plain name. The author may write when `canReview` is set, or when `eligibilityUrl` returns `{can_review: true}`. `submitUrl` receives a POST `{rating, [bodyKey]}`. |
 | `FavoriteButton` | `active`. With `toggleUrl` the button flips straight away and POSTs `{value}`. If the request fails, it flips back. With `signInRequired` it emits `signIn` instead. |
 
 ### 18.4 Location
