@@ -34,6 +34,10 @@
         <testsuite name="backup">
             <directory>tests/Backup</directory>
         </testsuite>
+        <!-- Payload fixtures for the other renderers (Flutter `dynamic_ui`). -->
+        <testsuite name="contract">
+            <directory>tests/Contract</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
