@@ -15,9 +15,13 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ## [Unreleased] — planned as v1.26.0
 
 Pairs with `@ariyatech/dynamic-ui` 1.26.0 (and the new Flutter renderer, `dynamic_ui` 1.26.0).
-Contract: NUXT_INTEGRATION.md §19.
+Contract: NUXT_INTEGRATION.md §18, §19.
 
 ### Added
+
+- **§18 Shared components** documented in the contract (no PHP code: the components read
+  shapes the APIs already send). Contract-fixture export test for the Flutter renderer
+  (`tests/Contract/FixtureExportTest.php`, `DUI_FIXTURES=<dir>`).
 
 - **Versioned public API** (§19). The platform brand, dynamic pages, the ui-settings admin
   API and the standalone voice route mount under `/api/{version}/…` for every version in

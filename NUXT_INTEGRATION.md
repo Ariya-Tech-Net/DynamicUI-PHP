@@ -4332,6 +4332,85 @@ which sends nothing when there is no key.
 
 ---
 
+## 18. Shared components
+
+Components that the end-user apps kept rebuilding (Otlub's Nuxt and Flutter apps,
+Pay4Me's storefront, the academies) now live in BOTH renderers. They have the same name,
+the same props and read the same server shapes. A project that sends these shapes
+can draw the same screen on the web (`@ariyatech/dynamic-ui`, `core/components/shared/`)
+and in the phone app (`dynamic_ui`, `lib/src/shared/`).
+
+They carry no project rules. A component takes URLs, rows and callbacks. Cart rules,
+lesson access and store looks stay in the project.
+
+### 18.1 Surfaces
+
+| Nuxt | Flutter | Notes |
+|---|---|---|
+| `NetImage` | `NetImage` | Shimmer while loading, quiet placeholder with no src or on failure. Fills its parent. |
+| `SkeletonBlock` | `Skeleton` | Grey loading block, or `lines` bars. |
+| `EmptyState` | `EmptyState` | Icon, title, hint, optional action. |
+| `SectionHeader` | `SectionHeader` | Title plus a "view all" pill (`to`). |
+| `PillChip` | `PillChip` | Selectable chip with optional count. |
+| `SegmentedControl` | `Segmented` | Mutually exclusive options. |
+| — | `Pressable`, `Glass`, `GlassIconButton`, `CountBadge`, `QuantityStepper`, `toast()` | Touch-only or already covered by CSS on the web. |
+
+### 18.2 App shell
+
+| Nuxt | Flutter | Server shape |
+|---|---|---|
+| `AppSplash` (existing) | `AppSplash` | The platform payload's name and logo (§11). Both honour `forceAriyaLogo`. |
+| `DuiDarkModeToggle` (existing) | `DarkModeToggle` | — |
+| `DuiLangDropdown` (existing) | `LanguageSwitcher` | `{code: name}` in each language's own name. |
+| `MaintenanceGate` | `AppUpdateGate` | See below. |
+| `BaseRecaptcha` (existing) | `verifyHuman(context, pageUrl:)` | The host page posts `{token}` or `{off: true}` to the `RecaptchaChannel` JS channel. `''` means "send without; the API decides". |
+| `LegalDocument` | `LegalDocument` | `{title, html, updated_at}`. The HTML goes through `sanitizeHtml()` on the web. |
+| `SupportWhatsApp` | `SupportWhatsApp` | A phone number. Digits only reach `wa.me`. With no number there is no button. |
+
+**The update check.** The app accepts either of two answers:
+
+- an `app/version`-style answer: `{update: "required"|"available"|"none", store_url, latest_build, message?, maintenance?, maintenance_message?}`;
+- the platform settings' mobile group: `{min_version, latest_version, android_url, ios_url, update_message, maintenance, maintenance_message}`.
+  The app compares these with its own version.
+
+A build below the minimum is blocked until it is updated. Below the latest, the app
+offers the update: through Google Play's in-app update on Android, otherwise through a
+sheet with the store link. "Later" hides that offer until the next release. During
+maintenance, both renderers cover the app with a notice and a retry button. A web
+build is always the latest version, so the Nuxt gate handles maintenance only.
+
+### 18.3 Commerce
+
+| Component | Props / shape |
+|---|---|
+| `PriceTag` | `amount`, `currency`, `was`, `note`, `decimals`. The old price shows only when it is higher than `amount`. Latin digits. |
+| `StarRating` (existing in Nuxt; in Flutter's `fields.dart`) | `value`, `max`, interactive select. |
+| `ReviewsSection` | `listUrl` returns `{[listKey]: {data, last_page}}` or an array. Rows: `{id, rating, comment\|body, created_at, student\|customer\|author: {name, photo_url}}`. The author may write when `canReview` is set, or when `eligibilityUrl` returns `{can_review: true}`. `submitUrl` receives a POST `{rating, [bodyKey]}`. |
+| `FavoriteButton` | `active`. With `toggleUrl` the button flips straight away and POSTs `{value}`. If the request fails, it flips back. With `signInRequired` it emits `signIn` instead. |
+
+### 18.4 Location
+
+| Component | Props / shape |
+|---|---|
+| `CountryFlagIcon` | An ISO alpha-2 code. Flutter bundles the SVGs. Nuxt loads them from `config.countryFlagUrl`, a template with `{code}` or `{CODE}`. An unknown code, or a web app with no template, shows an ISO chip. Emoji flags are not used, because Windows has no glyphs for them. |
+| `CountrySelect` | Rows `{id, name, code}`. A search box appears from 7 countries and matches the name or the ISO code. |
+
+### 18.5 Messaging
+
+| Component | Shape |
+|---|---|
+| `ConversationList` | `{id, subject\|title, last_message\|latest_message: {body, created_at}, last_message_at, unread_count, counterpart \| participants[{is_me, name, photo_url}]}` |
+| `ChatThread` | Messages `{id, body, attachment_url, sender_type, sender_name, created_at}`. A message is the reader's own when `is_mine` is set. Otherwise it is theirs when `sender_type == myType`. Theirs sit at the start side and are grouped by day. Nuxt emits `loadOlder` at the top. |
+| `ChatComposer` | Text plus one attachment. Nuxt emits `send({body, attachment})` and the page calls `reset()` once the message is accepted. In Flutter, `onSend` throws to keep the text. |
+| `NotificationsBell` (existing in Nuxt) / `NotificationsBell` + `NotificationsInbox` | `{id, title, description, type_label, icon_name, is_read, created_at, action}`. Opening a notification marks it read (`readUrl`, `:id`). |
+
+### 18.6 Messages
+
+The components' words come from the built-in table (`ui.*`, `app.*`, `reviews.*`,
+`chat.*`, `favorites.*`, `notifications.*`) in en, ar and ku. A host's own translation
+of the same key wins. The Flutter table is generated from the Nuxt one with
+`tool/gen_from_nuxt.py`, so a key added here reaches both renderers.
+
 ## 19. Versioning
 
 The package's own public API is versioned **by path**, right after `/api`:
