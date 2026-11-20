@@ -11,6 +11,11 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 
 ---
 
+## [v1.25.2] — 2026-11-20
+
+No code changed; version alignment with `@ariyatech/dynamic-ui` 1.25.2 (a Nuxt fix:
+tabbed forms forward `input-change`).
+
 ## [v1.25.1] — 2026-11-16
 
 Pairs with `@ariyatech/dynamic-ui` 1.25.1. **No code changed; version alignment**. The
