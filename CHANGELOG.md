@@ -12,6 +12,19 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.26.1] — 2026-11-22
+
+No package code changed; version alignment with `@ariyatech/dynamic-ui` 1.26.1 (a Nuxt
+fix) and the first tagged Flutter renderer, `dynamic_ui` 1.26.1.
+
+### Changed
+
+- The contract-fixture export (`tests/Contract/FixtureExportTest.php`) now also builds an
+  edit form with `deleteAction` (§2.19) and a platform with the contact email, phone,
+  address and hours (§11.12), so the Flutter renderer is tested against both.
+
+---
+
 ## [v1.26.0] — 2026-11-20
 
 Pairs with `@ariyatech/dynamic-ui` 1.26.0 (and the new Flutter renderer, `dynamic_ui` 1.26.0).
