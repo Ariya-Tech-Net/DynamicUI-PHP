@@ -2,6 +2,7 @@
 
 namespace AriyaTech\DynamicUI\Tests\Contract;
 
+use AriyaTech\DynamicUI\enums\FormMethods;
 use AriyaTech\DynamicUI\enums\BadgeColor;
 use AriyaTech\DynamicUI\enums\LucideIcons;
 use AriyaTech\DynamicUI\Models\Dashboard\ChartSeries;
@@ -65,6 +66,12 @@ class FixtureExportTest extends TestCase
             ->add(DynamicInput::color('color', 'Colour')->optional())
             ->add(DynamicInput::image('photo', 'Photo')->optional());
 
+        // §2.19 — an edit form with a "Delete" button.
+        $editForm = DynamicForm::make('https://api.test/v1/notes/7', 'https://app.test/notes')
+            ->method(FormMethods::Put)
+            ->add(DynamicInput::text('subject', 'Subject')->value('Old subject'))
+            ->deleteAction('https://api.test/v1/notes/7', 'Remove', 'https://app.test/notes');
+
         $tabbed = TabbedForm::make('Profile', 'Your details', LucideIcons::User)
             ->tab(FormTab::make('details', 'Details', DynamicForm::make('https://api.test/v1/profile', '')->add(DynamicInput::text('name', 'Name'))))
             ->tab(FormTab::make('password', 'Password', DynamicForm::make('https://api.test/v1/password', '')->add(DynamicInput::password('password', 'Password'))));
@@ -105,10 +112,15 @@ class FixtureExportTest extends TestCase
         $platform = DynamicPlatform::make('Academy')
             ->icon('https://api.test/logo.png')
             ->theme(DynamicTheme::preset('emerald'))
-            ->uiTheme('material');
+            ->uiTheme('material')
+            ->contactEmail('help@academy.test')
+            ->contactPhone('+964 750 000 0000')
+            ->contactAddress('Erbil, 100m Street')
+            ->contactHours('Sun–Thu 9:00–17:00');
 
         return [
             'form'        => ['data' => $form->toArray()],
+            'edit_form'   => ['data' => $editForm->toArray()],
             'tabbed_form' => ['data' => $tabbed->toArray()],
             'table'       => ['table_data' => $table->toArray()],
             'show'        => ['show' => $show->toArray()],
