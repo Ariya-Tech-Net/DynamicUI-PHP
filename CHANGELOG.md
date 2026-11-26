@@ -12,6 +12,13 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.27.0] — 2026-11-27
+
+No code changed; version alignment with `@ariyatech/dynamic-ui` 1.27.0, whose date
+and date-time inputs now always read dd/mm/yyyy. The contract is unchanged: a
+`date` input still sends and receives `yyyy-mm-dd`, so `DynamicInput::date()` and
+its validation rules need nothing new.
+
 ## [v1.26.1] — 2026-11-22
 
 No package code changed; version alignment with `@ariyatech/dynamic-ui` 1.26.1 (a Nuxt
