@@ -12,6 +12,12 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.27.2] — 2026-12-02
+
+No code changed; version alignment with `@ariyatech/dynamic-ui` 1.27.2, which keeps
+an open select above the form's sticky footer and gives its list a dark scrollbar in
+dark mode. No contract change.
+
 ## [v1.27.1] — 2026-12-01
 
 No code changed; version alignment with `@ariyatech/dynamic-ui` 1.27.1, which fixes
