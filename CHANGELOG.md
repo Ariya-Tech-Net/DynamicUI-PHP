@@ -12,6 +12,12 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.27.1] — 2026-12-01
+
+No code changed; version alignment with `@ariyatech/dynamic-ui` 1.27.1, which fixes
+the height of a switch row (`.dui-switch-row`) so it matches the inputs and selects
+beside it. No contract change.
+
 ## [v1.27.0] — 2026-11-27
 
 No code changed; version alignment with `@ariyatech/dynamic-ui` 1.27.0, whose date
