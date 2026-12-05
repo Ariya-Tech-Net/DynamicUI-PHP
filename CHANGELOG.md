@@ -12,6 +12,17 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.28.0] — 2026-12-05
+
+Pairs with `@ariyatech/dynamic-ui` 1.28.0.
+
+### Added
+
+- **`DynamicShow::refreshInterval(?int $seconds)`** (§6.8): the frontend re-fetches
+  the show page on that interval while it is visible. Send it only while the record
+  is still changing; a page without it stops the polling. New optional key
+  `refreshInterval` on the show payload — no change for pages that do not set it.
+
 ## [v1.27.2] — 2026-12-02
 
 No code changed; version alignment with `@ariyatech/dynamic-ui` 1.27.2, which keeps

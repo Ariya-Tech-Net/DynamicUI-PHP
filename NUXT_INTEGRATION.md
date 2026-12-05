@@ -2204,6 +2204,22 @@ tint bleeding to the viewport edge.
 
 ---
 
+### 6.8 Live refresh (`refreshInterval`)
+
+`refreshInterval` (seconds) on a show page re-fetches the WHOLE page on that interval
+while it is visible — the same rule as a dashboard's (§12.8): never faster than every
+5 seconds, paused while the tab is hidden, an immediate re-fetch when it is shown
+again, and no poll while an action's form modal is open.
+
+```php
+DynamicShow::make($post->title)
+    ->refreshInterval($post->isPublishing() ? 10 : null);
+```
+
+Send it only while the record is still changing. Each re-fetch returns a new
+descriptor, so the page that comes back WITHOUT it stops the polling — the server
+decides when it is over.
+
 ## 7. Tabbed forms — the `TabbedForm` shape
 
 Some `…/form` endpoints return a **tabbed form** instead of a single

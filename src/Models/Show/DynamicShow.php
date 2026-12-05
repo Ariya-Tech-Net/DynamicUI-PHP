@@ -43,6 +43,9 @@ class DynamicShow implements Arrayable, JsonSerializable {
     /** Presence shown on the header avatar ({@see onlineStatus()}). */
     private ?string $status = null;
 
+    /** Seconds between automatic re-fetches of the page (§6.8); null = none. */
+    private ?int $refreshInterval = null;
+
     /** @var array<string, string>|null */
     private ?array $statusLabels = null;
 
@@ -68,6 +71,18 @@ class DynamicShow implements Arrayable, JsonSerializable {
      * reaches the style attribute and ignores anything else, so an unrecognised
      * value degrades to the default surface rather than breaking the page.
      */
+    /**
+     * Re-fetch this page every `$seconds` while it is open and visible (§6.8) — for
+     * a record whose state is still changing (a job running, a post publishing).
+     * Send it only while that is so: the next fetch without it stops the polling.
+     * The frontend never polls faster than every 5 seconds.
+     */
+    public function refreshInterval(?int $seconds): self
+    {
+        $this->refreshInterval = $seconds && $seconds > 0 ? $seconds : null;
+        return $this;
+    }
+
     public function background(?string $background): self
     {
         $this->background = $background;
@@ -172,6 +187,7 @@ class DynamicShow implements Arrayable, JsonSerializable {
             'background' => $this->background,
             'status'   => $this->status,
             'status_labels' => $this->statusLabels,
+            'refreshInterval' => $this->refreshInterval,
             'actions'  => $this->actions ? array_map(fn (ShowAction $a) => $a->toArray(), $this->actions) : null,
             'tabs'     => array_map(fn (ShowTab $t) => $t->toArray(), $this->tabs),
         ], fn ($v) => $v !== null);
