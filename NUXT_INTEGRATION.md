@@ -2220,6 +2220,11 @@ Send it only while the record is still changing. Each re-fetch returns a new
 descriptor, so the page that comes back WITHOUT it stops the polling — the server
 decides when it is over.
 
+The re-fetch is **silent**: the page stays on screen and the new descriptor replaces
+it when it arrives — no spinner, no top progress bar (the library counts these
+requests as quiet, `quietly()` in `utils/loadingBar`), and a re-fetch that fails keeps
+the page shown until the next one. The re-fetch after a show action works the same way.
+
 ## 7. Tabbed forms — the `TabbedForm` shape
 
 Some `…/form` endpoints return a **tabbed form** instead of a single

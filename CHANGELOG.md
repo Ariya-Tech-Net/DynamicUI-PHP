@@ -12,6 +12,11 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.28.2] — 2026-12-05
+
+No code changed; version alignment with `@ariyatech/dynamic-ui` 1.28.2 (a page's live
+refresh is silent: no spinner, no progress bar). `NUXT_INTEGRATION.md` §6.8 says so.
+
 ## [v1.28.1] — 2026-12-05
 
 No code changed; version alignment with `@ariyatech/dynamic-ui` 1.28.1, which wraps
