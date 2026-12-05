@@ -12,6 +12,11 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.28.1] — 2026-12-05
+
+No code changed; version alignment with `@ariyatech/dynamic-ui` 1.28.1, which wraps
+long links inside show-page cards. No contract change.
+
 ## [v1.28.0] — 2026-12-05
 
 Pairs with `@ariyatech/dynamic-ui` 1.28.0.
