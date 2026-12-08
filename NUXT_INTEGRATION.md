@@ -3338,6 +3338,35 @@ DynamicPlatform::make('Acme')
     ->contactHours($settings->hours);
 ```
 
+### 11.13 A host's own settings on the ui-settings screen
+
+From 1.29.0 a host puts settings it keeps in its OWN store on the package's
+ui-settings screen, instead of building a second settings screen. They then sit
+behind the screen's middleware, its `ability` and the `ALLOW_EDIT_PLATFORM_SETTING`
+switch, like the package's own fields — switching the screen off hides them too.
+
+```php
+// a service provider's boot()
+PlatformSettingsSchema::extend(new AcademySettingsExtension());
+```
+
+`PlatformSettingsExtension` has four methods:
+
+| Method | Returns |
+|---|---|
+| `tabs()` | `[{group, label?, icon?, fields}]`. A `group` that is one of the package's (`general`, `theme`, `branding`, `dashboard`, `encryption`) is **merged**: the fields follow the package's in that tab and one Save sends both. Any other group is a new tab after the package's. |
+| `rules()` | Laravel rules for the host's keys, dots escaped (`settings.home\.title`). **One for every key**: a key with no rule is dropped from the validated data and never reaches `save()`, while the request still answers 200. The package's own rule wins if a key is declared twice. |
+| `save($settings, $files)` | Stores the host's part of the validated submission and returns the keys written. It receives the whole maps and picks its own; the package never stores a key outside its schema. |
+| `isBrand($key)` | True when the key feeds the §11 brand (through `PlatformBrand::extend()`), so the save answers `refresh: "platform"` (§15). |
+
+Field names follow the screen's convention: `settings[key]` for a value, `files[key]`
+for an upload. Every tab posts to the package's endpoint
+(`PUT {api_prefix}/ui-settings`).
+
+**Frontend:** nothing new. The screen is still a §7 tabbed form, and a host's fields
+are ordinary §2 inputs (an orderable list, a rich-text editor, a colour) that the form
+renderer already draws.
+
 ## 12. Dashboards (`DynamicDashboard`)
 
 The one screen every panel has, and the one screen every panel used to hand-write. A

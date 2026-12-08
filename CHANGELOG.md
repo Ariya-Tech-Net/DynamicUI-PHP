@@ -12,6 +12,20 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.29.0] — 2026-12-07
+
+Pairs with `@ariyatech/dynamic-ui` 1.29.0 (no frontend code changed).
+
+### Added
+
+- **A host's own settings on the ui-settings screen** (`NUXT_INTEGRATION.md` §11.13).
+  `PlatformSettingsSchema::extend(PlatformSettingsExtension)` adds tabs, or merges
+  fields into one of the package's tabs (`theme`, say). The host supplies the fields,
+  rules and save; every tab still posts to the package's endpoint, so the screen's
+  middleware, `ability` and `ALLOW_EDIT_PLATFORM_SETTING` cover them too. A save of a
+  key the host marks as brand answers `refresh: "platform"`. Without an extension the
+  payload is unchanged.
+
 ## [v1.28.2] — 2026-12-05
 
 No code changed; version alignment with `@ariyatech/dynamic-ui` 1.28.2 (a page's live

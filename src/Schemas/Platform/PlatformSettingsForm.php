@@ -43,16 +43,34 @@ class PlatformSettingsForm
     {
         $tabs = TabbedForm::make(trans('dynamic-ui::platform.title'), null, LucideIcons::SlidersHorizontal);
 
-        foreach (PlatformSettingsSchema::grouped() as $group => $definitions)
+        // A host's tabs (§11.13), by group: fields for one of ours are merged into
+        // it, the rest become tabs of their own after ours.
+        $hostFields = [];
+        $hostTabs = [];
+        foreach (PlatformSettingsSchema::extensions() as $extension)
         {
-            $form = DynamicForm::make($this->submitUrl, $this->redirectTo ?? '')
-                ->method(FormMethods::Put)
-                ->title(trans("dynamic-ui::platform.group_{$group}"))
-                ->actionButton(trans('dynamic-ui::platform.save'));
+            foreach ($extension->tabs() as $tab)
+            {
+                $group = (string) $tab['group'];
+                $hostFields[$group] = [...($hostFields[$group] ?? []), ...($tab['fields'] ?? [])];
+                $hostTabs[$group] ??= $tab;
+            }
+        }
+
+        $grouped = PlatformSettingsSchema::grouped();
+
+        foreach ($grouped as $group => $definitions)
+        {
+            $form = $this->groupForm(trans("dynamic-ui::platform.group_{$group}"));
 
             foreach ($definitions as $definition)
             {
                 $form->add($this->field($definition));
+            }
+
+            foreach ($hostFields[$group] ?? [] as $field)
+            {
+                $form->add($field);
             }
 
             $tabs->tab(FormTab::make(
@@ -63,7 +81,38 @@ class PlatformSettingsForm
             ));
         }
 
+        foreach ($hostTabs as $group => $tab)
+        {
+            if (isset($grouped[$group]))
+            {
+                continue;
+            }
+
+            $label = (string) ($tab['label'] ?? $group);
+            $form = $this->groupForm($label);
+
+            foreach ($hostFields[$group] as $field)
+            {
+                $form->add($field);
+            }
+
+            $tabs->tab(FormTab::make($group, $label, $form, $tab['icon'] ?? LucideIcons::Settings));
+        }
+
         return $tabs;
+    }
+
+    /**
+     * One tab's form. Every tab — a host's too — posts to the package's endpoint:
+     * that is what puts a host's settings behind the screen's own middleware,
+     * ability and ALLOW_EDIT_PLATFORM_SETTING switch.
+     */
+    private function groupForm(string $title): DynamicForm
+    {
+        return DynamicForm::make($this->submitUrl, $this->redirectTo ?? '')
+            ->method(FormMethods::Put)
+            ->title($title)
+            ->actionButton(trans('dynamic-ui::platform.save'));
     }
 
     /** A translation, or `$fallback` when the key has none (trans() echoes the key back). */

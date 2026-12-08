@@ -47,6 +47,13 @@ class PlatformSettingsWriter
             };
         }
 
+        // A host's own keys (§11.13), validated by its rules. After the package's:
+        // a host cannot loosen a rule on one of the package's keys by redeclaring it.
+        foreach (PlatformSettingsSchema::extensions() as $extension)
+        {
+            $rules = $rules + $extension->rules();
+        }
+
         return $rules;
     }
 
@@ -107,6 +114,13 @@ class PlatformSettingsWriter
                 $file->store((string) config('dynamic-ui.platform_settings.media_path', 'dynamic-ui/platform'), 'public'),
             );
             $written[] = (string) $key;
+        }
+
+        // The host's keys go to the host's store. The loops above skipped them
+        // (unknown to this schema), so nothing is written twice.
+        foreach (PlatformSettingsSchema::extensions() as $extension)
+        {
+            array_push($written, ...$extension->save((array) ($data['settings'] ?? []), (array) ($data['files'] ?? [])));
         }
 
         return $written;

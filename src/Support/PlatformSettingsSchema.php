@@ -2,6 +2,7 @@
 
 namespace AriyaTech\DynamicUI\Support;
 
+use AriyaTech\DynamicUI\Contracts\PlatformSettingsExtension;
 use AriyaTech\DynamicUI\Models\Platform\DynamicPlatform;
 use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
 
@@ -28,6 +29,30 @@ use AriyaTech\DynamicUI\Models\Platform\DynamicTheme;
  */
 class PlatformSettingsSchema
 {
+    /** @var array<int, PlatformSettingsExtension> */
+    private static array $extensions = [];
+
+    /**
+     * Put a host's own settings on this screen (§11.13): new tabs, or fields
+     * merged into one of the package's. Call from a service provider's boot().
+     */
+    public static function extend(PlatformSettingsExtension $extension): void
+    {
+        self::$extensions[] = $extension;
+    }
+
+    /** @return array<int, PlatformSettingsExtension> */
+    public static function extensions(): array
+    {
+        return self::$extensions;
+    }
+
+    /** Drop every registered extension (tests; a long-lived worker re-booting the app). */
+    public static function flushExtensions(): void
+    {
+        self::$extensions = [];
+    }
+
     /** @return array<int, array{key: string, group: string, type: string, default?: mixed, options?: array<string, string>, empty?: string, options_lang?: string, descriptions_lang?: string, display?: string}> */
     public static function definitions(): array
     {
@@ -110,6 +135,14 @@ class PlatformSettingsSchema
     /** Whether saving `$key` changes what the §11 brand endpoint answers. */
     public static function isBrand(string $key): bool
     {
+        foreach (self::$extensions as $extension)
+        {
+            if ($extension->isBrand($key))
+            {
+                return true;
+            }
+        }
+
         return $key === 'platform_name'
             || str_starts_with($key, 'theme.')
             || str_starts_with($key, 'encryption.')
