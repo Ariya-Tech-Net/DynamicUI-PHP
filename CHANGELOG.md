@@ -12,6 +12,16 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.30.0] — 2026-12-13
+
+Pairs with `@ariyatech/dynamic-ui` 1.30.0.
+
+### Added
+
+- **`TableColumn::maxChars(int)`** — the most characters a text or link cell shows
+  before "…" (the full text is its tooltip). Without it the frontend cuts at 50; `0`
+  never cuts. Serialised as `max_chars`.
+
 ## [v1.29.0] — 2026-12-07
 
 Pairs with `@ariyatech/dynamic-ui` 1.29.0 (no frontend code changed).

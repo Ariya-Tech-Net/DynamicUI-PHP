@@ -979,6 +979,9 @@ Rendering rules:
   `display_key` and render according to `display_type` (`boolean` → badge/check,
   `date` → formatted date, `color` → swatch, `select` → label, `badge` → pill, etc.).
   - `image_key` present → render the cell as an avatar/thumbnail from that row key.
+  - `max_chars` (v1.30) → a text or link cell, including a labelled link action,
+    shows at most this many characters with "…" and the full text as its tooltip.
+    Absent ⇒ 50; `0` ⇒ never cut. The record's show page shows the value whole.
   - `display_type: "badge"` → render each cell value as a coloured pill (see
     §3.1.1).
   - `display_type: "rating"` → filled stars out of `max` (default 5). A value of 3

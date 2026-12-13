@@ -50,6 +50,13 @@ class TableColumn implements Arrayable
      */
     public ?CardSlot $card_slot = null;
 
+    /**
+     * The most characters a text or link cell shows before "…" (the full text is the
+     * cell's tooltip, and the record's show page shows it whole). Null ⇒ the
+     * frontend's default (50); 0 ⇒ never cut. {@see maxChars()}
+     */
+    public ?int $max_chars = null;
+
     /** Star count when display_type is Rating. */
     public ?int $max = null;
 
@@ -461,6 +468,18 @@ class TableColumn implements Arrayable
     public function editable(bool $editable = true) : self
     {
         $this->editable = $editable ?: null; // null ⇒ stripped from the payload
+
+        return $this;
+    }
+
+    /**
+     * Cut a long value to `$chars` characters in the table and on cards, with "…".
+     * 0 never cuts. Without it the frontend cuts at 50 — long product names otherwise
+     * stretch a column until the rest of the row scrolls out of sight.
+     */
+    public function maxChars(int $chars) : self
+    {
+        $this->max_chars = max(0, $chars);
 
         return $this;
     }
