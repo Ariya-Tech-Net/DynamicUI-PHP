@@ -12,6 +12,19 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.31.0] — 2026-12-13
+
+Pairs with `@ariyatech/dynamic-ui` 1.31.0 (no frontend change).
+
+### Added
+
+- **Quick search finds a record by its id.** Besides the searchable text columns, the
+  term is matched against the model's primary key when it looks like one: a piece of
+  8+ hex characters anywhere in a UUID (Laravel's ordered UUIDs share their leading,
+  timestamp block between rows made together, so the tail must work too), or a whole
+  number for an integer key. An admin pasting an id out of an address bar or a log
+  now gets the row. Eloquent builders only.
+
 ## [v1.30.0] — 2026-12-13
 
 Pairs with `@ariyatech/dynamic-ui` 1.30.0.

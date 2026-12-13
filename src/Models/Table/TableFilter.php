@@ -226,11 +226,22 @@ class TableFilter {
         if ($search !== '' && $searchColumns)
         {
             $term = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(mb_substr($search, 0, 100))) . '%';
-            $query->where(function (Builder $group) use ($searchColumns, $term)
+            $idMatch = self::idMatch($query, $search);
+            $query->where(function (Builder $group) use ($searchColumns, $term, $idMatch)
             {
                 foreach ($searchColumns as $column)
                 {
                     $group->orWhereRaw(self::lowered($group, $column) . " LIKE ? ESCAPE '!'", [$term]);
+                }
+
+                // The record's own id too: an admin pastes the id out of an address bar
+                // or a log and expects the row. A UUID matches any piece of 8+ hex
+                // characters ANYWHERE in it — Laravel's ordered UUIDs start with a
+                // timestamp, so rows made together share their first block and only the
+                // tail tells them apart. A number matches exactly.
+                if ($idMatch)
+                {
+                    $group->orWhere(...$idMatch);
                 }
             });
         }
@@ -245,6 +256,35 @@ class TableFilter {
         return $paginate
             ? $query->paginate($perPage, pageName: 'current_page')
             : $query->get();
+    }
+
+    /**
+     * `[column, operator, value]` matching the model's primary key against a quick-search
+     * term that looks like an id, or null. Only on an Eloquent builder (there is a model
+     * to ask for its key) and only for a term shaped like that key type, so an ordinary
+     * word never turns into a key comparison.
+     */
+    private static function idMatch($query, string $search): ?array
+    {
+        if (!$query instanceof Builder)
+        {
+            return null;
+        }
+
+        $model = $query->getModel();
+        $key = $model->getQualifiedKeyName();
+
+        if ($model->getKeyType() === 'string' && preg_match('/^[0-9a-f-]{8,36}$/i', $search) && preg_match_all('/[0-9a-f]/i', $search) >= 8)
+        {
+            return [$key, 'like', '%' . strtolower($search) . '%'];
+        }
+
+        if ($model->getKeyType() !== 'string' && ctype_digit($search) && strlen($search) <= 18)
+        {
+            return [$key, '=', (int) $search];
+        }
+
+        return null;
     }
 
     /**
