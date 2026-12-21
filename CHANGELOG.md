@@ -12,6 +12,12 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.31.1] — 2026-12-21
+
+Pairs with `@ariyatech/dynamic-ui` 1.31.1. No code changed; version alignment — the
+frontend fix makes a tree page reload after a move or a delete (`DynamicPageComponent`
+now listens to the tree's `refresh` event).
+
 ## [v1.31.0] — 2026-12-13
 
 Pairs with `@ariyatech/dynamic-ui` 1.31.0 (no frontend change).
