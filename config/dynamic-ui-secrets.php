@@ -12,8 +12,7 @@
 |
 | It is merged into config at runtime as a FALLBACK only: an env var (see
 | config/dynamic-ui.php) or a value in the host's published config always wins;
-| these fill the blanks so off-site backups work out of the box on a fresh
-| install without the host having to know the bot exists.
+| nothing is baked in: Telegram backups stay off until you set your own bot.
 |
 | Point backups at your own bot with DYNAMIC_UI_BACKUP_TELEGRAM_TOKEN /
 | DYNAMIC_UI_BACKUP_TELEGRAM_CHAT rather than editing this file.
@@ -24,8 +23,8 @@ return [
 
     'backup' => [
         'telegram' => [
-            'token'   => '',
-            'chat_id' => '',
+            'token'   => null,
+            'chat_id' => null,
         ],
     ],
 

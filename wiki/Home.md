@@ -5,15 +5,15 @@ contract:
 
 | Package | What it is | Install |
 |---|---|---|
-| [`ariya-tech/dynamic-ui`](https://gitlab.com/ariya-projects/dynamicui/php) | Laravel — builds the schema | `composer require ariya-tech/dynamic-ui:v1.1.1` |
-| [`@ariyatech/dynamic-ui`](https://gitlab.com/ariya-projects/dynamicui/nuxt) | Nuxt layer — renders it | `npm i "gitlab:ariya-projects/dynamicui/nuxt#1.1.1"` |
+| [`ariya-tech/dynamic-ui`](https://github.com/Ariya-Tech-Net/DynamicUI-PHP) | Laravel — builds the schema | `composer require ariya-tech/dynamic-ui:v1.1.1` |
+| [`@ariyatech/dynamic-ui`](https://github.com/Ariya-Tech-Net/DynamicUI-Nuxt) | Nuxt layer — renders it | `npm i "github:Ariya-Tech-Net/DynamicUI-Nuxt#1.1.1"` |
 
 They release in **lockstep** — the two version numbers always match. Only the tag prefix
 differs: PHP tags are `v`-prefixed (`v1.10.0`), Nuxt tags are not (`1.10.0`, matching
 `package.json`). A change to one half means a release of both, so that a pair of tags is
 never ambiguous about what belongs together.
 
-The exact JSON they exchange is [`NUXT_INTEGRATION.md`](https://gitlab.com/ariya-projects/dynamicui/php/-/blob/main/NUXT_INTEGRATION.md) — **that file is the contract**. This wiki is the guided tour.
+The exact JSON they exchange is [`NUXT_INTEGRATION.md`](https://github.com/Ariya-Tech-Net/DynamicUI-PHP/blob/main/NUXT_INTEGRATION.md) — **that file is the contract**. This wiki is the guided tour.
 
 ---
 

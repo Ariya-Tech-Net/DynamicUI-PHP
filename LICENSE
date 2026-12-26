@@ -1,65 +1,65 @@
-PROPRIETARY SOFTWARE LICENCE
-============================
+Ariya Tech Non-Commercial License 1.0
 
-ariya-tech/dynamic-ui
+Copyright (c) 2026 Ariya Tech (https://ariya-tech.net). All rights reserved,
+except the permissions given below.
 
-Copyright (c) 2026 Ariya Tech. All rights reserved.
+1. Permission
 
-This software and its source code are the confidential and proprietary property
-of Ariya Tech ("the Licensor"). They are NOT open source, and no rights are
-granted except those set out below.
+   Ariya Tech gives you, free of charge, a worldwide, non-exclusive permission
+   to use, copy, change and share this software and its documentation (the
+   "Software"), for non-commercial purposes only, under the conditions below.
 
+2. Non-commercial purposes only
 
-1. GRANT
+   You may not use the Software for any commercial purpose without a written
+   commercial licence from Ariya Tech. Commercial purposes include, for example:
 
-The Licensor grants each party it has explicitly authorised ("the Licensee") a
-non-exclusive, non-transferable, revocable licence to use, copy, modify and
-integrate this software solely for the purpose of building and operating the
-Licensee's own products and services.
+   a. selling, renting, leasing or licensing the Software or a copy of it,
+      changed or not;
+   b. offering the Software, or a service built on it, to others for money
+      (hosting, a managed panel, a paid installation or support service);
+   c. including the Software, or part of it, in a product or service that is
+      sold or that earns money; and
+   d. using the Software in the operation of a business that is run for profit.
 
+   Personal use, study, research, teaching, and use by charities and other
+   non-profit organisations are non-commercial.
 
-2. RESTRICTIONS
+3. Name, logo and credits
 
-The Licensee may NOT:
+   You may not remove, change or hide the names "Ariya Tech" or
+   "DynamicUI", their logos, or the copyright and licence notices, and you
+   may not publish the Software, or a changed version, under another name or
+   brand, without written permission from Ariya Tech.
 
-  (a) distribute, publish, sublicense, sell, rent, lease or otherwise make this
-      software or its source code available to any third party, whether or not
-      for a fee;
-  (b) remove or obscure this notice or any copyright or attribution notice; or
-  (c) use the Licensor's names, logos or trademarks without prior written
-      permission.
+   A changed version that you share must say clearly that it was changed, and
+   by whom. It may not suggest that Ariya Tech made or supports your changes.
 
-Compiled output that merely INCLUDES this software as part of a larger
-application the Licensee ships to its own end users is expressly permitted, and
-is not "distribution" for the purposes of clause 2(a).
+4. Sharing
 
+   Anyone you give a copy to, changed or not, must receive this licence with
+   it. They get the same permissions and conditions, and no more.
 
-3. THIRD-PARTY COMPONENTS
+5. No selling
 
-This software depends on third-party packages which are licensed separately by
-their respective owners, and nothing here alters those licences. This licence
-covers only the code in this repository.
+   Nobody may sell the Software or charge for a copy of it, changed or not,
+   without written permission from Ariya Tech.
 
+6. End of the permission
 
-4. NO WARRANTY
+   If you break any condition of this licence, your permission ends at once
+   and you must stop using and sharing the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+7. No warranty
 
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL
+   ARIYA TECH BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+   AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-5. LIMITATION OF LIABILITY
+8. Commercial licences and permissions
 
-IN NO EVENT SHALL THE LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-
-6. TERMINATION
-
-This licence terminates automatically if the Licensee breaches any of its terms.
-On termination the Licensee must cease all use of the software and destroy all
-copies in its possession.
-
-For licensing enquiries: Ariya Tech — https://ariya-tech.net
+   For a commercial licence, or permission to use the names or logos, contact
+   Ariya Tech through https://ariya-tech.net.

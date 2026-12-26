@@ -44,7 +44,7 @@ leaving a tag on origin pointing at code nobody else has.
 ## Upgrade a consumer
 
 ```bash
-npm i "gitlab:ariya-projects/dynamicui/nuxt#1.1.1"
+npm i "github:Ariya-Tech-Net/DynamicUI-Nuxt#1.1.1"
 composer require ariya-tech/dynamic-ui:v1.1.1
 npx nuxt prepare
 ```

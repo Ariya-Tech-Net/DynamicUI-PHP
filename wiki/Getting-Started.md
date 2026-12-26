@@ -7,7 +7,7 @@
 composer require ariya-tech/dynamic-ui:v1.1.1
 
 # Nuxt — pin a TAG, never a branch
-npm i "gitlab:ariya-projects/dynamicui/nuxt#1.1.1"
+npm i "github:Ariya-Tech-Net/DynamicUI-Nuxt#1.1.1"
 ```
 
 > **Pin a tag, never `#main`.** A branch re-resolves on every fresh install, so two

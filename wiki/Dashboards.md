@@ -8,7 +8,7 @@ response shape, and none of it was reusable by the next one. `DynamicDashboard` 
 the same kind of object as everything else — the backend describes it, one component
 renders it, and **adding a chart is a backend change**.
 
-The exact JSON is [`NUXT_INTEGRATION.md` §12](https://gitlab.com/ariya-projects/dynamicui/php/-/blob/main/NUXT_INTEGRATION.md#12-dashboards-dynamicdashboard). This page is the tour.
+The exact JSON is [`NUXT_INTEGRATION.md` §12](https://github.com/Ariya-Tech-Net/DynamicUI-PHP/blob/main/NUXT_INTEGRATION.md#12-dashboards-dynamicdashboard). This page is the tour.
 
 ---
 

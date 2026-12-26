@@ -2,7 +2,7 @@
     "name": "ariya-tech/dynamic-ui",
     "description": "Data-driven admin UI toolkit — describe forms, tables and detail pages in PHP and ship them to the frontend as JSON.",
     "type": "library",
-    "license": "proprietary",
+    "license": "SEE LICENSE IN LICENSE",
     "keywords": [
         "laravel",
         "admin",

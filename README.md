@@ -1,5 +1,7 @@
 # DynamicUI — Dynamic Forms, Tables & Show
 
+> **Free for non-commercial use.** © Ariya Tech — see [LICENSE](LICENSE). No selling, and no changing the Ariya Tech or DynamicUI name or logo, without written permission. For a commercial licence: https://ariya-tech.net
+
 A small, framework-agnostic toolkit for describing **forms**, **data tables** and
 **read-only detail pages** in PHP and shipping them to the frontend as plain JSON.
 You build the structure on the server with typed, fluent objects; the frontend

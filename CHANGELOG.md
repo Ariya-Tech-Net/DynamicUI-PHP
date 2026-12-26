@@ -12,6 +12,15 @@ in **lockstep** — the same version number — and its tags are **unprefixed**.
 ---
 
 
+## [v1.31.2] — 2026-12-26
+
+Public release on GitHub (github.com/Ariya-Tech-Net/DynamicUI-PHP), free for
+non-commercial use under the Ariya Tech Non-Commercial License (see `LICENSE`).
+No code changed. No Telegram backup bot is built in any more: set your own with
+`DYNAMIC_UI_BACKUP_TELEGRAM_TOKEN` / `DYNAMIC_UI_BACKUP_TELEGRAM_CHAT` or on the
+Backups settings screen. Links point to GitHub.
+Pairs with `@ariyatech/dynamic-ui` 1.31.2.
+
 ## [v1.31.1] — 2026-12-21
 
 Pairs with `@ariyatech/dynamic-ui` 1.31.1. No code changed; version alignment — the

@@ -33,7 +33,7 @@ cp -r packages/dynamic-ui ~/Work/AriyaTech/DynamicUIPackage/Php && cd ~/Work/Ari
 git init && git add . && git commit -m "chore: initial extract of DynamicUI toolkit"
 git branch -M main
 # create an EMPTY project "dynamic-ui" in GitLab first (login: ariya.tech.net@gmail.com), then:
-git remote add origin git@gitlab.com:ariya-projects/dynamicui/php.git
+git remote add origin https://github.com/Ariya-Tech-Net/DynamicUI-PHP.git
 git push -u origin main
 git tag v1.0.0 && git push --tags        # tags are what Composer resolves as versions
 ```
@@ -48,7 +48,7 @@ In that project's `composer.json`:
 ```jsonc
 {
   "repositories": [
-    { "type": "vcs", "url": "git@gitlab.com:ariya-projects/dynamicui/php.git" }
+    { "type": "vcs", "url": "https://github.com/Ariya-Tech-Net/DynamicUI-PHP.git" }
   ],
   "require": {
     "ariya-tech/dynamic-ui": "^1.0"

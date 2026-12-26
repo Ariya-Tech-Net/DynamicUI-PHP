@@ -316,4 +316,4 @@ it will silently not appear.
 
 ---
 
-The exact JSON: [`NUXT_INTEGRATION.md` §10](https://gitlab.com/ariya-projects/dynamicui/php/-/blob/main/NUXT_INTEGRATION.md).
+The exact JSON: [`NUXT_INTEGRATION.md` §10](https://github.com/Ariya-Tech-Net/DynamicUI-PHP/blob/main/NUXT_INTEGRATION.md).
